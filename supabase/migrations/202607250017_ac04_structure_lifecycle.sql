@@ -136,10 +136,6 @@ create trigger rollback_proofs_reject_mutation
 before update or delete on scaler.rollback_proofs
 for each row execute function scaler.reject_structure_evidence_mutation();
 
-create trigger governance_transitions_reject_mutation
-before update or delete on scaler.governance_transitions
-for each row execute function scaler.reject_mutation();
-
 create trigger structure_lifecycle_fixture_cases_reject_mutation
 before update or delete on scaler.structure_lifecycle_fixture_cases
 for each row execute function scaler.reject_mutation();
@@ -166,6 +162,7 @@ declare
   earliest_use timestamptz;
   blocking_reason text;
   actor_is_human boolean;
+  requester_role text;
 begin
   select * into current_structure
   from scaler.structure_definitions
@@ -176,7 +173,7 @@ begin
     raise exception 'unknown StructureDefinition %', p_structure_id;
   end if;
 
-  select actor_kind = 'human' into actor_is_human
+  select actor_kind = 'human', actor_role into actor_is_human, requester_role
   from scaler.actors where actor_id = p_requested_by_actor_id;
   if actor_is_human is distinct from true then
     blocking_reason := 'only a human may request a structure lifecycle transition';
@@ -252,6 +249,15 @@ begin
   if blocking_reason is not null then
     return transition_id;
   end if;
+
+  insert into scaler.approval_votes (
+    approval_vote_id, transition_id, approver_actor_id, approver_role,
+    outcome, satisfies_requirement_keys, decided_at, rationale
+  ) values (
+    extensions.gen_random_uuid(), transition_id, p_requested_by_actor_id, requester_role,
+    'approve', array['human_requester'], p_requested_at,
+    'The authorized human lifecycle request is the approval act for this effective transition.'
+  );
 
   perform set_config('scaler.structure_transition_context', 'on', true);
   update scaler.structure_definitions

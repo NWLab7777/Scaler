@@ -99,6 +99,14 @@ declare
   atom_valid_from timestamptz;
   source_refs uuid[];
 begin
+  if (new.atom_kind = 'claim_revision'
+      and (new.claim_revision_id is null or new.relationship_assertion_id is not null))
+    or (new.atom_kind = 'relationship_assertion'
+      and (new.claim_revision_id is not null or new.relationship_assertion_id is null)) then
+    raise exception 'AC05 factual atom must bind exactly one typed ledger atom'
+      using errcode = '23514';
+  end if;
+
   select graph.created_at into strict graph_created_at
   from scaler.ac05_grounded_projection_results result
   join scaler.graph_versions graph using (graph_version_id)

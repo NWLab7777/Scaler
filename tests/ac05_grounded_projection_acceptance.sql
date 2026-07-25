@@ -35,7 +35,8 @@ begin
     on fixture.fixture_case_id = oracle.fixture_case_id
    and fixture.case_key = oracle.case_key
    and fixture.ordinal = oracle.ordinal
-  join scaler.ac05_grounded_projection_outcomes outcome using (fixture_case_id)
+  join scaler.ac05_grounded_projection_outcomes outcome
+    on outcome.fixture_case_id = oracle.fixture_case_id
   where outcome.response_kind = oracle.expected_response_kind
     and outcome.factual_atom_count = oracle.expected_atom_count;
   if actual <> 10 then
@@ -85,8 +86,11 @@ begin
 
   select count(*) into actual
   from scaler.ac05_grounded_projection_results result
-  join scaler.query_executions execution using (query_execution_id)
-  join scaler.access_decisions decision using (access_decision_id)
+  join scaler.query_executions execution
+    on execution.query_execution_id = result.query_execution_id
+  join scaler.access_decisions decision
+    on decision.access_decision_id = result.access_decision_id
+   and decision.access_decision_id = execution.access_decision_id
   where execution.graph_version_id = result.graph_version_id
     and decision.request_id = execution.request_id
     and decision.decision = 'ALLOW'

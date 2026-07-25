@@ -7,9 +7,7 @@ create temporary table ac01_non_tacit_corpus (
   stable_key text not null unique,
   category text not null check (category <> 'tacit'),
   payload text not null,
-  expected_content_hash text generated always as (
-    encode(extensions.digest(convert_to(payload, 'UTF8'), 'sha256'), 'hex')
-  ) stored,
+  expected_content_hash text,
   expected_ingestion_status scaler.run_status not null default 'succeeded',
   expected_extraction_status scaler.run_status not null default 'succeeded'
 ) on commit preserve rows;
@@ -33,6 +31,15 @@ insert into ac01_non_tacit_corpus (ordinal, stable_key, category, payload) value
   (16, 'operation-history',       'operational',  'Corrections append new revisions without rewriting prior evidence or decisions.'),
   (17, 'operation-graph-version', 'operational',  'A graph version fixes the ledger state used by downstream projections.'),
   (18, 'operation-content-hash',  'operational',  'SHA-256 content addresses make source bytes independently verifiable.');
+
+update ac01_non_tacit_corpus
+set expected_content_hash = encode(
+  extensions.digest(convert_to(payload, 'UTF8'), 'sha256'),
+  'hex'
+);
+
+alter table ac01_non_tacit_corpus
+  alter column expected_content_hash set not null;
 
 do $$
 declare

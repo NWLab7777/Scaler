@@ -130,14 +130,14 @@ begin
   if new.decision = 'ALLOW' and exists (
     select 1 from unnest(new.capability_grant_refs) grant_ref
     where not exists (
-      select 1 from scaler.capability_grants grant
-      where grant.capability_grant_id = grant_ref
-        and grant.actor_id = new.actor_id
-        and grant.mcp_capability = new.mcp_capability
-        and grant.status = 'active'
-        and new.evaluated_at >= grant.valid_from
-        and new.evaluated_at < grant.valid_to
-        and grant.resource_scope = new.resource_scope
+      select 1 from scaler.capability_grants capability_grant
+      where capability_grant.capability_grant_id = grant_ref
+        and capability_grant.actor_id = new.actor_id
+        and capability_grant.mcp_capability = new.mcp_capability
+        and capability_grant.status = 'active'
+        and new.evaluated_at >= capability_grant.valid_from
+        and new.evaluated_at < capability_grant.valid_to
+        and capability_grant.resource_scope = new.resource_scope
     )
   ) then
     raise exception 'ALLOW references an inactive, expired, future, revoked, or out-of-scope grant';
@@ -197,19 +197,22 @@ begin
   into graph_count_before, graph_hash_before
   from scaler.graph_versions;
 
-  select coalesce(array_agg(grant.capability_grant_id order by grant.capability_grant_id), '{}')
+  select coalesce(array_agg(capability_grant.capability_grant_id order by capability_grant.capability_grant_id), '{}')
   into grant_ids
-  from scaler.capability_grants grant
-  where grant.actor_id = fixture.actor_id
-    and grant.mcp_capability = fixture.mcp_capability
-    and grant.status = 'active'
-    and fixture.request_at >= grant.valid_from
-    and fixture.request_at < grant.valid_to;
+  from scaler.capability_grants capability_grant
+  where capability_grant.capability_grant_id = scaler.fixture_uuid(
+      'grant:' || fixture.fixture_case_id::text
+    )
+    and capability_grant.actor_id = fixture.actor_id
+    and capability_grant.mcp_capability = fixture.mcp_capability
+    and capability_grant.status = 'active'
+    and fixture.request_at >= capability_grant.valid_from
+    and fixture.request_at < capability_grant.valid_to;
 
   resulting_decision := case when cardinality(grant_ids) > 0 then 'ALLOW' else 'DENY' end;
   reason_codes := case
     when resulting_decision = 'ALLOW' then array['active_capability_grant']
-    when fixture.actor_kind = 'agent' and fixture.mcp_capability = 'approve' and fixture.grant_state = 'active'
+    when fixture.actor_kind = 'agent' and fixture.mcp_capability = 'approve'
       then array['agent_approve_prohibited']
     when fixture.grant_state = 'expired' then array['grant_expired']
     when fixture.grant_state = 'future' then array['grant_not_yet_valid']

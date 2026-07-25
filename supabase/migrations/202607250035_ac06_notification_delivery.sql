@@ -117,9 +117,9 @@ begin
      or (fixture.expected_audit_row_counts ->> 'notification_delivery')::integer
         <> derived_delivery_count
      or (fixture.context ->> 'discord_contacted')::boolean is distinct from false
-     or derived_attempt_count <> case when derived_delivery_required then 2 else 1 end
-     or derived_priority_order is distinct from case derived_severity
-       when 'critical' then 1 when 'danger' then 2 else null end then
+     or derived_attempt_count <> (case when derived_delivery_required then 2 else 1 end)
+     or derived_priority_order is distinct from (case derived_severity
+       when 'critical' then 1 when 'danger' then 2 else null end) then
     raise exception 'AC06 notification fixture diverges from the frozen severity policy';
   end if;
 

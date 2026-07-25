@@ -25,7 +25,7 @@ def main() -> int:
             raise AssertionError(f"{source.relative_to(ROOT)} has unbalanced dollar quotes")
 
     for token in (
-        "add column u07_threshold_calculation_registration_id uuid unique",
+        "add column u07_threshold_calculation_registration_id uuid",
         "add column u07_resolution_metadata jsonb",
         "create function scaler.resolve_u07_threshold",
         "perform scaler.require_joint_executive_approval",

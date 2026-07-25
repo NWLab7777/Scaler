@@ -255,7 +255,8 @@ begin
   insert into scaler.governance_transitions values (
     transition_id, 'ApprovalTarget:' || target_id::text, 'candidate', 'approved',
     fixture.owner_actor_id, fixture.owner_actor_id, 'a2000000-0000-0000-0000-000000000001',
-    '2026-07-25T01:00:00Z', case when resulting_decision = 'ALLOW' then '2026-07-25T01:01:00Z' end,
+    '2026-07-25T01:00:00Z',
+    case when resulting_decision = 'ALLOW' then '2026-07-25T01:01:00Z'::timestamptz end,
     'Deterministic AC02.1 approval matrix fixture.',
     case when resulting_decision = 'ALLOW' then 'PASS'::scaler.operation_outcome else 'BLOCK'::scaler.operation_outcome end
   );
@@ -284,7 +285,9 @@ begin
 
   insert into scaler.approval_matrix_decisions values (
     decision_id, requested_case_id, requested_mode, transition_id, snapshot_id, omitted_id,
-    resulting_decision, 'candidate', case when resulting_decision = 'ALLOW' then 'approved' else 'candidate' end,
+    resulting_decision,
+    'candidate',
+    (case when resulting_decision = 'ALLOW' then 'approved' else 'candidate' end)::scaler.governance_status,
     encode(extensions.digest(convert_to(jsonb_build_object(
       'fixture_case_id', requested_case_id, 'mode', requested_mode, 'snapshot_hash', snapshot_hash,
       'omitted_actor_id', omitted_id, 'decision', resulting_decision,

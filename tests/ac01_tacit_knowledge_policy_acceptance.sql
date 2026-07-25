@@ -8,9 +8,7 @@ create temporary table ac01_tacit_fixture_policy (
   human_source_actor_id uuid not null,
   sharing_scope text not null check (sharing_scope in ('private', 'restricted_team')),
   payload text not null,
-  expected_content_hash text generated always as (
-    encode(extensions.digest(convert_to(payload, 'UTF8'), 'sha256'), 'hex')
-  ) stored,
+  expected_content_hash text,
   expected_ingestion_status scaler.run_status not null default 'succeeded',
   expected_extraction_status scaler.run_status not null default 'succeeded',
   expected_tacit_epistemic_status scaler.epistemic_status not null default 'observed',
@@ -25,6 +23,15 @@ insert into ac01_tacit_fixture_policy (
 ) values
   (19, 'tacit-escalation-signal',  '00000000-0000-0000-0000-000000000001', 'restricted_team', 'When a customer asks who personally owns a risky exception, escalate before promising delivery.'),
   (20, 'tacit-security-heuristic', '00000000-0000-0000-0000-000000000002', 'private', 'When evidence and intuition conflict on a security boundary, preserve both and request a fresh test.');
+
+update ac01_tacit_fixture_policy
+set expected_content_hash = encode(
+  extensions.digest(convert_to(payload, 'UTF8'), 'sha256'),
+  'hex'
+);
+
+alter table ac01_tacit_fixture_policy
+  alter column expected_content_hash set not null;
 
 do $$
 declare

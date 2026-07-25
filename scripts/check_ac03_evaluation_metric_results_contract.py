@@ -45,8 +45,9 @@ def main() -> int:
     for token in (
         "'raw_agreement'::scaler.evaluation_metric_name",
         "'fleiss_kappa'::scaler.evaluation_metric_name",
-        "0.800::numeric(4,3)",
-        "0.600::numeric(4,3)",
+        "threshold_freeze.raw_agreement_threshold",
+        "threshold_freeze.fleiss_kappa_threshold",
+        "scaler.derive_evaluation_metric_outcome",
         "'e3700000-0000-0000-0000-000000000001'::uuid as threshold_policy_version_id",
     ):
         require(files[SEED], token, SEED)

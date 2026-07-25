@@ -34,7 +34,7 @@ insert into scaler.approval_votes
 select
   format('ce000000-0000-0000-0000-%s', lpad(ordinal::text, 12, '0'))::uuid,
   format('c3100000-0000-0000-0002-%s', lpad(ordinal::text, 12, '0'))::uuid,
-  '00000000-0000-0000-0000-000000000001', 'ceo', 'approve', array['ceo'],
+  '00000000-0000-0000-0000-000000000001'::uuid, 'ceo', 'approve', array['ceo'],
   '2026-07-25T06:12:10.250Z'::timestamptz + ordinal * interval '2 seconds',
   'The second calibration expected class remains blueprint-grounded.'
 from ac03_second_scenario_manifest
@@ -42,7 +42,7 @@ union all
 select
   format('cf000000-0000-0000-0000-%s', lpad(ordinal::text, 12, '0'))::uuid,
   format('c3100000-0000-0000-0002-%s', lpad(ordinal::text, 12, '0'))::uuid,
-  '00000000-0000-0000-0000-000000000002', 'cto', 'approve', array['cto'],
+  '00000000-0000-0000-0000-000000000002'::uuid, 'cto', 'approve', array['cto'],
   '2026-07-25T06:12:10.500Z'::timestamptz + ordinal * interval '2 seconds',
   'The second calibration escalation path remains machine-checkable.'
 from ac03_second_scenario_manifest;

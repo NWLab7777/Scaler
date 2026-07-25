@@ -59,8 +59,8 @@ begin
     where registry.relation_scope = 'authoritative'
       and not exists (
         select 1
-        from (baseline_manifest::jsonb -> 'relations') relation
-        where relation ->> 'type' = registry.relation_name
+        from jsonb_array_elements(baseline_manifest::jsonb -> 'relations') relation(value)
+        where relation.value ->> 'type' = registry.relation_name
       )
   ) then
     raise exception 'an authoritative relation is absent from the manifest, including empty relations';

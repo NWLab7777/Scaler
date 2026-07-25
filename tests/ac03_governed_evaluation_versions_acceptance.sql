@@ -151,7 +151,7 @@ begin
    and transition.operation_outcome = 'PASS'
   where scenario_set.blueprint_version_id = policy.blueprint_version_id
     and scenario_set.decision_taxonomy_version_id = policy.decision_taxonomy_version_id;
-  if actual <> 24 then
+  if actual <> 48 then
     raise exception 'all scenarios and expected pairs must share the policy blueprint and taxonomy versions';
   end if;
 
@@ -170,7 +170,7 @@ begin
     insert into scaler.blueprint_versions values (
       'b3000000-0000-0000-0000-000000000101', 'invalid-ceo-only', 'Must be rejected',
       array['ClaimRevision:invalid'], array['RelationshipAssertion:invalid'],
-      array['20000000-0000-0000-0000-000000000001'],
+      array['20000000-0000-0000-0000-000000000001']::uuid[],
       'b3000000-0000-0000-0000-000000000102', '2026-07-25T07:01:30Z', repeat('0', 64)
     );
   exception when others then
@@ -222,7 +222,7 @@ begin
        '2026-07-25T07:04:35Z', 'CTO range fixture.');
     insert into scaler.evaluation_policy_versions values (
       'e3000000-0000-0000-0000-000000000101', 1, null,
-      array['e3000000-0000-0000-0000-000000000111'],
+      array['e3000000-0000-0000-0000-000000000111']::uuid[],
       'b3000000-0000-0000-0000-000000000001', 'd3000000-0000-0000-0000-000000000001',
       array['ceo', 'cto'], '{"agreement":{"formula":"fleiss_kappa_v1"}}',
       'e3000000-0000-0000-0000-000000000021', 0.899, 1.000, 'frozen',
@@ -251,7 +251,10 @@ begin
        '2026-07-25T07:05:44Z', 'CTO second-root fixture.');
     insert into scaler.evaluation_policy_versions values (
       'e3000000-0000-0000-0000-000000000111', 1, null,
-      array['e3000000-0000-0000-0000-000000000011'],
+      array[
+        'e3000000-0000-0000-0000-000000000011',
+        'e3000000-0000-0000-0000-000000000012'
+      ]::uuid[],
       'b3000000-0000-0000-0000-000000000001', 'd3000000-0000-0000-0000-000000000001',
       array['ceo', 'cto', 'security_lead', 'authorized_agent'],
       '{"agreement":{"formula":"fleiss_kappa_v1"},"blueprint_alignment":{"match":"exact_structured_pair"}}',
@@ -281,7 +284,10 @@ begin
        '2026-07-25T07:06:35Z', 'CTO skipped successor fixture.');
     insert into scaler.evaluation_policy_versions values (
       'e3000000-0000-0000-0000-000000000121', 3, 'e3000000-0000-0000-0000-000000000001',
-      array['e3000000-0000-0000-0000-000000000011'],
+      array[
+        'e3000000-0000-0000-0000-000000000011',
+        'e3000000-0000-0000-0000-000000000012'
+      ]::uuid[],
       'b3000000-0000-0000-0000-000000000001', 'd3000000-0000-0000-0000-000000000001',
       array['ceo', 'cto', 'security_lead', 'authorized_agent'],
       '{"agreement":{"formula":"fleiss_kappa_v1"},"blueprint_alignment":{"match":"exact_structured_pair"}}',
@@ -312,7 +318,10 @@ begin
       'e3000000-0000-0000-0000-000000000131'::uuid as evaluation_policy_version_id,
       2::integer as version_number,
       'e3000000-0000-0000-0000-000000000001'::uuid as predecessor_evaluation_policy_version_id,
-      array['e3000000-0000-0000-0000-000000000011']::uuid[] as scenario_set_version_refs,
+      array[
+        'e3000000-0000-0000-0000-000000000011',
+        'e3000000-0000-0000-0000-000000000012'
+      ]::uuid[] as scenario_set_version_refs,
       'b3000000-0000-0000-0000-000000000001'::uuid as blueprint_version_id,
       'd3000000-0000-0000-0000-000000000001'::uuid as decision_taxonomy_version_id,
       array['ceo', 'cto', 'security_lead', 'authorized_agent']::text[] as participant_roles,

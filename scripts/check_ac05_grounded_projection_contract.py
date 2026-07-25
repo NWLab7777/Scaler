@@ -51,6 +51,8 @@ def main() -> int:
         "atom_kind = 'claim_revision'",
         "atom_kind = 'relationship_assertion'",
         "source_revision_id uuid not null",
+        "AC05 factual atom must bind exactly one typed ledger atom",
+        "using errcode = '23514'",
         "AC05 factual atom citation does not resolve",
         "AC05 factual atom was not valid in the immutable GraphVersion",
         "create view scaler.ac05_grounded_projection_outcomes",

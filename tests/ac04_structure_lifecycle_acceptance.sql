@@ -165,6 +165,18 @@ begin
   if actual <> 11 then
     raise exception 'expected 11 effective structure GovernanceTransitions, found %', actual;
   end if;
+
+  select count(distinct transition.transition_id) into actual
+  from scaler.governance_transitions transition
+  join scaler.approval_votes vote using (transition_id)
+  join scaler.actors actor on actor.actor_id = vote.approver_actor_id
+  where transition.target_ref like 'StructureDefinition:%'
+    and transition.operation_outcome = 'PASS'
+    and vote.outcome = 'approve'
+    and actor.actor_kind = 'human';
+  if actual <> 11 then
+    raise exception 'every effective structure transition must retain its human approval vote';
+  end if;
 end;
 $$;
 

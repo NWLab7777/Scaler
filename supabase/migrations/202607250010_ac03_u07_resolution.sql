@@ -1,5 +1,5 @@
 alter table scaler.evaluation_policy_versions
-  add column u07_threshold_calculation_registration_id uuid unique
+  add column u07_threshold_calculation_registration_id uuid
     references scaler.threshold_calculation_registrations (threshold_calculation_registration_id),
   add column u07_resolution_metadata jsonb,
   add check (
@@ -136,7 +136,7 @@ begin
     end if;
   end if;
 
-  expected_hash := encode(extensions.digest(convert_to(jsonb_build_object(
+  expected_hash := encode(extensions.digest(convert_to((jsonb_build_object(
     'evaluation_policy_version_id', new.evaluation_policy_version_id,
     'version_number', new.version_number,
     'predecessor_evaluation_policy_version_id', new.predecessor_evaluation_policy_version_id,

@@ -129,10 +129,12 @@ declare
   run_outcome scaler.operation_outcome;
   derived_eligible boolean;
 begin
-  select fixture, run.operation_outcome
-    into strict fixture, run_outcome
+  select fixture_row.* into strict fixture
   from scaler.ac06_production_shadow_runs run
-  join scaler.ac06_maintenance_fixture_cases fixture using (fixture_case_id)
+  join scaler.ac06_maintenance_fixture_cases fixture_row using (fixture_case_id)
+  where run.shadow_run_id = new.shadow_run_id;
+  select run.operation_outcome into strict run_outcome
+  from scaler.ac06_production_shadow_runs run
   where run.shadow_run_id = new.shadow_run_id;
 
   derived_eligible :=
@@ -156,10 +158,10 @@ begin
      or new.active_flags <> fixture.active_flags
      or new.independently_eligible <> derived_eligible
      or new.operation_outcome <> run_outcome
-     or new.operation_outcome <> case
+     or new.operation_outcome <> (case
        when derived_eligible then 'HOLD'::scaler.operation_outcome
        else 'BLOCK'::scaler.operation_outcome
-     end then
+     end) then
     raise exception 'AC06 repair eligibility or fail-closed outcome was not independently derived';
   end if;
   return new;

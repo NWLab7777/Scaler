@@ -6,6 +6,7 @@ do $$
 declare
   actual integer;
   result scaler.evaluation_metric_results%rowtype;
+  frozen_threshold scaler.agreement_threshold_freezes%rowtype;
   unsealed_at timestamptz;
 begin
   select count(*) into actual from scaler.evaluation_metric_results;
@@ -14,6 +15,8 @@ begin
   select occurred_at into strict unsealed_at from scaler.holdout_lifecycle_events
   where holdout_scenario_set_version_id = 'e3600000-0000-0000-0000-000000000001'
     and to_state = 'unsealed';
+  select * into strict frozen_threshold from scaler.agreement_threshold_freezes
+  where agreement_threshold_freeze_id = 'e3700000-0000-0000-0000-000000000001';
 
   for result in select * from scaler.evaluation_metric_results loop
     if result.scenario_count <> 24
@@ -25,9 +28,11 @@ begin
       or result.threshold_policy_version_id <> 'e3700000-0000-0000-0000-000000000001' then
       raise exception 'holdout metric result was not recomputed from the complete judgment matrix';
     end if;
-    if result.metric_name = 'raw_agreement' and result.evaluated_threshold <> 0.800 then
+    if result.metric_name = 'raw_agreement'
+      and result.evaluated_threshold <> frozen_threshold.raw_agreement_threshold then
       raise exception 'raw agreement was not evaluated against its pre-frozen threshold';
-    elsif result.metric_name = 'fleiss_kappa' and result.evaluated_threshold <> 0.600 then
+    elsif result.metric_name = 'fleiss_kappa'
+      and result.evaluated_threshold <> frozen_threshold.fleiss_kappa_threshold then
       raise exception 'Fleiss kappa was not evaluated against its pre-frozen threshold';
     end if;
     if (select frozen_at from scaler.agreement_threshold_freezes
@@ -112,7 +117,7 @@ begin
   select * into strict attempted from scaler.evaluation_metric_results
   where metric_name = 'raw_agreement';
   attempted.evaluation_metric_result_id := 'e3900000-0000-0000-0000-000000000093';
-  attempted.evaluated_threshold := 0.801;
+  attempted.evaluated_threshold := attempted.evaluated_threshold - 0.001;
   begin
     insert into scaler.evaluation_metric_results select attempted.*;
   exception when others then
@@ -120,8 +125,9 @@ begin
     rejected := rejected + 1;
   end;
 
+  select * into strict attempted from scaler.evaluation_metric_results
+  where metric_name = 'raw_agreement';
   attempted.evaluation_metric_result_id := 'e3900000-0000-0000-0000-000000000094';
-  attempted.evaluated_threshold := 0.800;
   attempted.operation_outcome := 'HOLD';
   begin
     insert into scaler.evaluation_metric_results select attempted.*;

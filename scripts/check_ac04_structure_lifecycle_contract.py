@@ -7,6 +7,7 @@ import sys
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
+CORE_MIGRATION = ROOT / "supabase/migrations/202607250001_ac01_knowledge_ledger.sql"
 MIGRATION = ROOT / "supabase/migrations/202607250017_ac04_structure_lifecycle.sql"
 SEED = ROOT / "supabase/seed_ac04_structure_lifecycle.sql"
 ACCEPTANCE = ROOT / "tests/ac04_structure_lifecycle_acceptance.sql"
@@ -21,13 +22,14 @@ def require(text: str, token: str, source: pathlib.Path) -> None:
 def main() -> int:
     sources = {
         path: path.read_text(encoding="utf-8")
-        for path in (MIGRATION, HARDENING_MIGRATION, SEED, ACCEPTANCE)
+        for path in (CORE_MIGRATION, MIGRATION, HARDENING_MIGRATION, SEED, ACCEPTANCE)
     }
     for path, text in sources.items():
         if text.count("$$") % 2:
             raise AssertionError(f"{path.relative_to(ROOT)} has unbalanced dollar quotes")
 
     migration = sources[MIGRATION]
+    core_migration = sources[CORE_MIGRATION]
     hardening_migration = sources[HARDENING_MIGRATION]
     seed = sources[SEED]
     acceptance = sources[ACCEPTANCE]
@@ -64,10 +66,18 @@ def main() -> int:
         "operation_outcome = 'ROLLBACK'",
         "else 'HOLD'::scaler.operation_outcome",
         "structure_lifecycle_transition_table",
-        "governance_transitions_reject_mutation",
+        "insert into scaler.approval_votes",
+        "array['human_requester']",
         "revoke all on function scaler.apply_structure_lifecycle_transition",
     ):
         require(migration, token, MIGRATION)
+
+    require(core_migration, "'governance_transitions'", CORE_MIGRATION)
+    require(
+        core_migration,
+        "create trigger %I_reject_mutation before update or delete on scaler.%I",
+        CORE_MIGRATION,
+    )
 
     for token in (
         "create function scaler.require_human_structure_qualified_use",
@@ -121,6 +131,7 @@ def main() -> int:
         "official gate matrix did not HOLD on verified rollback proof",
         "failed governed transition did not preserve prior official state",
         "agent identity was accepted as a human qualified use",
+        "every effective structure transition must retain its human approval vote",
     ):
         require(acceptance, token, ACCEPTANCE)
 

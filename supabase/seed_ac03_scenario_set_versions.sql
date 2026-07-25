@@ -42,7 +42,7 @@ insert into scaler.approval_votes
 select
   format('ca000000-0000-0000-0000-%s', lpad(ordinal::text, 12, '0'))::uuid,
   format('c3000000-0000-0000-0002-%s', lpad(ordinal::text, 12, '0'))::uuid,
-  '00000000-0000-0000-0000-000000000001',
+  '00000000-0000-0000-0000-000000000001'::uuid,
   'ceo',
   'approve',
   array['ceo'],
@@ -53,7 +53,7 @@ union all
 select
   format('cb000000-0000-0000-0000-%s', lpad(ordinal::text, 12, '0'))::uuid,
   format('c3000000-0000-0000-0002-%s', lpad(ordinal::text, 12, '0'))::uuid,
-  '00000000-0000-0000-0000-000000000002',
+  '00000000-0000-0000-0000-000000000002'::uuid,
   'cto',
   'approve',
   array['cto'],

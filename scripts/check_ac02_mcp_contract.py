@@ -34,7 +34,7 @@ def independent_expected_case(capability: str, grant_state: str, actor_kind: str
     allowed = grant_state == "active" and not agent_approve
     reason_code = (
         "agent_approve_prohibited"
-        if grant_state == "active" and agent_approve
+        if agent_approve
         else {
             "active": "active_capability_grant",
             "expired": "grant_expired",
@@ -49,7 +49,7 @@ def independent_expected_case(capability: str, grant_state: str, actor_kind: str
         "actor_id": HUMAN_ACTOR_ID if actor_kind == "human" else AGENT_ACTOR_ID,
         "actor_kind": actor_kind,
         "expected_decision": "ALLOW" if allowed else "DENY",
-        "expected_grant_row_count": 0 if grant_state == "active" and agent_approve else 1,
+        "expected_grant_row_count": 0 if agent_approve else 1,
         "expected_returned_row_count": 1 if allowed else 0,
         "expected_reason_codes": [reason_code],
     }
@@ -77,8 +77,8 @@ def main() -> int:
     allows = [case for case in expected_cases if case["expected_decision"] == "ALLOW"]
     if len(allows) != 9:
         raise AssertionError("active grants do not produce exactly 9 allowed cells")
-    if sum(case["expected_grant_row_count"] for case in expected_cases) != 39:
-        raise AssertionError("independent oracle does not contain exactly 39 grant rows")
+    if sum(case["expected_grant_row_count"] for case in expected_cases) != 36:
+        raise AssertionError("independent oracle does not contain exactly 36 grant rows")
     if sum(case["expected_returned_row_count"] for case in expected_cases) != 9:
         raise AssertionError("independent oracle does not contain exactly 9 retrieval rows")
 

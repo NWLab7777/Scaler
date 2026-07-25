@@ -84,14 +84,20 @@ create temporary table ac01_corpus_manifest (
   payload text not null,
   expected_candidate_count integer not null default 1,
   expected_span_count integer not null default 1,
-  expected_content_hash text generated always as (
-    encode(extensions.digest(convert_to(payload, 'UTF8'), 'sha256'), 'hex')
-  ) stored,
+  expected_content_hash text,
   expected_ingestion_status scaler.run_status not null default 'succeeded',
   expected_extraction_status scaler.run_status not null default 'succeeded'
 ) on commit drop;
 
-insert into ac01_corpus_manifest values
+insert into ac01_corpus_manifest (
+  ordinal,
+  stable_key,
+  category,
+  source_system,
+  human_source_actor_id,
+  sharing_scope,
+  payload
+) values
   (1,  'blueprint-mission',        'blueprint',    'notion', null, null, 'Scaler keeps PostgreSQL metadata authoritative and treats every rendered view as a projection.'),
   (2,  'blueprint-authority',      'blueprint',    'notion', null, null, 'Only an authorized human governance transition can make candidate knowledge official.'),
   (3,  'blueprint-provenance',     'blueprint',    'notion', null, null, 'Every accepted assertion cites an immutable capture and one or more bounded source spans.'),
@@ -112,6 +118,15 @@ insert into ac01_corpus_manifest values
   (18, 'operation-content-hash',   'operational',  'notion', null, null, 'SHA-256 content addresses make source bytes independently verifiable.'),
   (19, 'tacit-escalation-signal',  'tacit',        'human_note', '00000000-0000-0000-0000-000000000001', 'restricted_team', 'When a customer asks who personally owns a risky exception, escalate before promising delivery.'),
   (20, 'tacit-security-heuristic', 'tacit',        'human_note', '00000000-0000-0000-0000-000000000002', 'private', 'When evidence and intuition conflict on a security boundary, preserve both and request a fresh test.');
+
+update ac01_corpus_manifest
+set expected_content_hash = encode(
+  extensions.digest(convert_to(payload, 'UTF8'), 'sha256'),
+  'hex'
+);
+
+alter table ac01_corpus_manifest
+  alter column expected_content_hash set not null;
 
 do $$
 declare
@@ -243,7 +258,7 @@ begin
         'source_span_refs', jsonb_build_array(span_id),
         'interpretation', item.payload
       ),
-      case when item.category = 'tacit' then 'inferred' else 'observed' end,
+      (case when item.category = 'tacit' then 'inferred' else 'observed' end)::scaler.epistemic_status,
       'candidate', '00000000-0000-0000-0000-000000000010',
       '2026-07-25T00:04:01Z'::timestamptz + item.ordinal * interval '1 second'
     );

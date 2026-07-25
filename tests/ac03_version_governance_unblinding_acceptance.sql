@@ -10,10 +10,17 @@ declare
 begin
   select count(*) into actual
   from scaler.calibration_unblinding_events unblinding
-  join scaler.evaluation_sessions evaluation using (evaluation_session_id)
-  join scaler.blueprint_versions blueprint using (blueprint_version_id)
-  join scaler.decision_taxonomy_versions taxonomy using (decision_taxonomy_version_id)
-  join scaler.evaluation_policy_versions policy using (evaluation_policy_version_id)
+  join scaler.evaluation_sessions evaluation
+    on evaluation.evaluation_session_id = unblinding.evaluation_session_id
+  join scaler.blueprint_versions blueprint
+    on blueprint.blueprint_version_id = unblinding.blueprint_version_id
+   and evaluation.blueprint_version_id = blueprint.blueprint_version_id
+  join scaler.decision_taxonomy_versions taxonomy
+    on taxonomy.decision_taxonomy_version_id = unblinding.decision_taxonomy_version_id
+   and evaluation.decision_taxonomy_version_id = taxonomy.decision_taxonomy_version_id
+  join scaler.evaluation_policy_versions policy
+    on policy.evaluation_policy_version_id = unblinding.evaluation_policy_version_id
+   and evaluation.evaluation_policy_version_id = policy.evaluation_policy_version_id
   where evaluation.blinded
     and evaluation.status = 'completed'
     and unblinding.unblinded_at > evaluation.completed_at

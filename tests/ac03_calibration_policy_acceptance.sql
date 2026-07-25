@@ -50,10 +50,10 @@ begin
     raise exception 'calibration policy was not frozen before holdout unsealing';
   end if;
   if not exists (
-    select 1 from scaler.agreement_threshold_freezes freeze
-    where freeze.evaluation_policy_version_id = successor.evaluation_policy_version_id
-      and freeze.raw_agreement_threshold = successor.agreement_threshold
-      and freeze.fleiss_kappa_threshold = successor.fleiss_kappa_threshold
+    select 1 from scaler.agreement_threshold_freezes threshold_freeze
+    where threshold_freeze.evaluation_policy_version_id = successor.evaluation_policy_version_id
+      and threshold_freeze.raw_agreement_threshold = successor.agreement_threshold
+      and threshold_freeze.fleiss_kappa_threshold = successor.fleiss_kappa_threshold
   ) then
     raise exception 'holdout lifecycle did not pin the derived successor policy thresholds';
   end if;
@@ -85,17 +85,17 @@ begin
       u07_threshold_calculation_registration_id, u07_resolution_metadata,
       agreement_threshold, fleiss_kappa_threshold, calibration_threshold_metadata
     ) select
-      'e3800000-0000-0000-0000-000000000011', 4, successor.evaluation_policy_version_id,
-      successor.scenario_set_version_refs, successor.blueprint_version_id,
-      successor.decision_taxonomy_version_id, successor.participant_roles, successor.metrics,
-      successor.threshold_selection_rule_version_id, successor.blueprint_alignment_threshold,
-      successor.critical_blueprint_alignment_threshold, successor.threshold_status,
+      'e3800000-0000-0000-0000-000000000011', 4, candidate_policy.evaluation_policy_version_id,
+      candidate_policy.scenario_set_version_refs, candidate_policy.blueprint_version_id,
+      candidate_policy.decision_taxonomy_version_id, candidate_policy.participant_roles, candidate_policy.metrics,
+      candidate_policy.threshold_selection_rule_version_id, candidate_policy.blueprint_alignment_threshold,
+      candidate_policy.critical_blueprint_alignment_threshold, candidate_policy.threshold_status,
       'e3800000-0000-0000-0000-000000000012', '2026-07-25T07:02:30Z', repeat('0', 64),
-      successor.u07_threshold_calculation_registration_id, successor.u07_resolution_metadata,
-      successor.agreement_threshold, successor.fleiss_kappa_threshold,
-      successor.calibration_threshold_metadata
-    from scaler.evaluation_policy_versions successor
-    where successor.evaluation_policy_version_id = 'e3800000-0000-0000-0000-000000000001';
+      candidate_policy.u07_threshold_calculation_registration_id, candidate_policy.u07_resolution_metadata,
+      candidate_policy.agreement_threshold, candidate_policy.fleiss_kappa_threshold,
+      candidate_policy.calibration_threshold_metadata
+    from scaler.evaluation_policy_versions candidate_policy
+    where candidate_policy.evaluation_policy_version_id = 'e3800000-0000-0000-0000-000000000001';
   exception when others then
     if sqlerrm not like '%distinct human CEO and CTO approval votes%' then raise; end if;
     rejected := true;
@@ -131,16 +131,16 @@ begin
       u07_threshold_calculation_registration_id, u07_resolution_metadata,
       agreement_threshold, fleiss_kappa_threshold, calibration_threshold_metadata
     ) select
-      'e3800000-0000-0000-0000-000000000021', 4, successor.evaluation_policy_version_id,
-      successor.scenario_set_version_refs, successor.blueprint_version_id,
-      successor.decision_taxonomy_version_id, successor.participant_roles, successor.metrics,
-      successor.threshold_selection_rule_version_id, successor.blueprint_alignment_threshold,
-      successor.critical_blueprint_alignment_threshold, successor.threshold_status,
+      'e3800000-0000-0000-0000-000000000021', 4, candidate_policy.evaluation_policy_version_id,
+      candidate_policy.scenario_set_version_refs, candidate_policy.blueprint_version_id,
+      candidate_policy.decision_taxonomy_version_id, candidate_policy.participant_roles, candidate_policy.metrics,
+      candidate_policy.threshold_selection_rule_version_id, candidate_policy.blueprint_alignment_threshold,
+      candidate_policy.critical_blueprint_alignment_threshold, candidate_policy.threshold_status,
       'e3800000-0000-0000-0000-000000000022', '2026-07-25T07:04:30Z', repeat('0', 64),
-      successor.u07_threshold_calculation_registration_id, successor.u07_resolution_metadata,
-      0.951, successor.fleiss_kappa_threshold, successor.calibration_threshold_metadata
-    from scaler.evaluation_policy_versions successor
-    where successor.evaluation_policy_version_id = 'e3800000-0000-0000-0000-000000000001';
+      candidate_policy.u07_threshold_calculation_registration_id, candidate_policy.u07_resolution_metadata,
+      0.951, candidate_policy.fleiss_kappa_threshold, candidate_policy.calibration_threshold_metadata
+    from scaler.evaluation_policy_versions candidate_policy
+    where candidate_policy.evaluation_policy_version_id = 'e3800000-0000-0000-0000-000000000001';
   exception when others then
     rejected := true;
   end;

@@ -115,7 +115,7 @@ set search_path = ''
 as $$
 declare
   fixture scaler.notion_authorization_fixture_cases%rowtype;
-  authorization record;
+  auth_result record;
   access_id uuid := scaler.fixture_uuid('notion-access:' || requested_case_id::text);
   result_id uuid := scaler.fixture_uuid('notion-result:' || requested_case_id::text);
   graph_hash_before text;
@@ -128,16 +128,16 @@ begin
   where fixture_case_id = requested_case_id;
 
   graph_hash_before := scaler.authoritative_graph_fingerprint();
-  select * into strict authorization
+  select * into strict auth_result
   from scaler.notion_authorize(fixture.operation, fixture.requested_locator);
 
   insert into scaler.notion_connector_access_decisions values (
     access_id, fixture.fixture_case_id, fixture.operation, fixture.requested_locator,
-    authorization.decision, authorization.reason_codes,
+    auth_result.decision, auth_result.reason_codes,
     '2026-07-25T03:00:00Z'::timestamptz + fixture.ordinal * interval '1 second', true
   );
 
-  if authorization.decision = 'ALLOW' then
+  if auth_result.decision = 'ALLOW' then
     select count(*) into returned_rows
     from scaler.sources
     where source_system = 'notion' and original_locator = fixture.requested_locator;
@@ -146,8 +146,8 @@ begin
   graph_hash_after := scaler.authoritative_graph_fingerprint();
   actual_result_hash := encode(extensions.digest(convert_to(jsonb_build_object(
     'fixture_case_id', fixture.fixture_case_id,
-    'decision', authorization.decision,
-    'reason_codes', authorization.reason_codes,
+    'decision', auth_result.decision,
+    'reason_codes', auth_result.reason_codes,
     'returned_row_count', returned_rows,
     'notion_write_count', 0,
     'authoritative_graph_hash_before', graph_hash_before,

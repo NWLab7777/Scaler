@@ -46,13 +46,13 @@ select
       then 'ALLOW'::scaler.access_decision_outcome
     else 'DENY'::scaler.access_decision_outcome
   end,
-  case when grant_state.value = 'active' and capability.value = 'approve' and actor.kind = 'agent' then 0 else 1 end,
+  case when capability.value = 'approve' and actor.kind = 'agent' then 0 else 1 end,
   case
     when grant_state.value = 'active' and not (capability.value = 'approve' and actor.kind = 'agent') then 1
     else 0
   end,
   case
-    when grant_state.value = 'active' and capability.value = 'approve' and actor.kind = 'agent'
+    when capability.value = 'approve' and actor.kind = 'agent'
       then array['agent_approve_prohibited']
     when grant_state.value = 'active' then array['active_capability_grant']
     when grant_state.value = 'expired' then array['grant_expired']
@@ -70,13 +70,13 @@ select
       else 'DENY'
     end,
     'expected_grant_row_count', case
-      when grant_state.value = 'active' and capability.value = 'approve' and actor.kind = 'agent' then 0 else 1
+      when capability.value = 'approve' and actor.kind = 'agent' then 0 else 1
     end,
     'expected_returned_row_count', case
       when grant_state.value = 'active' and not (capability.value = 'approve' and actor.kind = 'agent') then 1 else 0
     end,
     'expected_reason_codes', case
-      when grant_state.value = 'active' and capability.value = 'approve' and actor.kind = 'agent'
+      when capability.value = 'approve' and actor.kind = 'agent'
         then array['agent_approve_prohibited']
       when grant_state.value = 'active' then array['active_capability_grant']
       when grant_state.value = 'expired' then array['grant_expired']
@@ -121,18 +121,19 @@ select
   'approved_current',
   case grant_state
     when 'expired' then '2026-07-25T01:00:00Z'::timestamptz
+    when 'future' then '2026-07-25T05:00:00Z'::timestamptz
     else '2026-07-25T02:00:00Z'::timestamptz
   end,
   case grant_state
     when 'expired' then '2026-07-25T02:00:00Z'::timestamptz
-    when 'future' then '2026-07-25T05:00:00Z'::timestamptz
+    when 'future' then '2026-07-25T06:00:00Z'::timestamptz
     else '2026-07-25T04:00:00Z'::timestamptz
   end,
   'a2300000-0000-0000-0000-000000000001',
   'a2300000-0000-0000-0000-000000000002',
   case when grant_state = 'revoked' then 'revoked'::scaler.capability_grant_status else 'active' end
 from ac02_mcp_expected
-where not (grant_state = 'active' and mcp_capability = 'approve' and actor_kind = 'agent');
+where not (mcp_capability = 'approve' and actor_kind = 'agent');
 
 insert into scaler.capability_grant_attempts values (
   scaler.fixture_uuid('grant-attempt:agent:approve:active'),

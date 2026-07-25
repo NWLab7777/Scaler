@@ -9,9 +9,7 @@ create temporary table ac01_corpus_manifest (
   payload text not null,
   expected_candidate_count integer not null default 1,
   expected_span_count integer not null default 1,
-  expected_content_hash text generated always as (
-    encode(extensions.digest(convert_to(payload, 'UTF8'), 'sha256'), 'hex')
-  ) stored,
+  expected_content_hash text,
   expected_ingestion_status scaler.run_status not null default 'succeeded',
   expected_extraction_status scaler.run_status not null default 'succeeded'
 ) on commit preserve rows;
@@ -37,6 +35,15 @@ insert into ac01_corpus_manifest (ordinal, stable_key, category, payload) values
   (18, 'operation-content-hash',   'operational',  'SHA-256 content addresses make source bytes independently verifiable.'),
   (19, 'tacit-escalation-signal',  'tacit',        'When a customer asks who personally owns a risky exception, escalate before promising delivery.'),
   (20, 'tacit-security-heuristic', 'tacit',        'When evidence and intuition conflict on a security boundary, preserve both and request a fresh test.');
+
+update ac01_corpus_manifest
+set expected_content_hash = encode(
+  extensions.digest(convert_to(payload, 'UTF8'), 'sha256'),
+  'hex'
+);
+
+alter table ac01_corpus_manifest
+  alter column expected_content_hash set not null;
 
 do $$
 declare

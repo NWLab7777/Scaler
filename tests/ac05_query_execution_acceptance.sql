@@ -37,25 +37,35 @@ begin
    and fixture.fixture_manifest_id = 'a5000000-0000-0000-0000-000000000010'
    and fixture.category = 'query'
    and fixture.expected_access_decision = 'ALLOW'
-  join scaler.ac05_query_fixture_results result using (fixture_case_id)
-  join scaler.access_decisions decision using (access_decision_id)
-  join scaler.query_executions execution using (query_execution_id)
-  join scaler.graph_versions graph using (graph_version_id);
+  join scaler.ac05_query_fixture_results result
+    on result.fixture_case_id = oracle.fixture_case_id
+  join scaler.access_decisions decision
+    on decision.access_decision_id = result.access_decision_id
+  join scaler.query_executions execution
+    on execution.query_execution_id = result.query_execution_id
+   and execution.access_decision_id = decision.access_decision_id
+  join scaler.graph_versions graph
+    on graph.graph_version_id = result.graph_version_id
+   and graph.graph_version_id = execution.graph_version_id;
   if actual <> 10 then
     raise exception 'manifest-driven query cases do not have exactly one execution chain: %', actual;
   end if;
 
   if (select count(*) from scaler.ac05_query_fixture_results) <> 10
     or (select count(*) from scaler.query_executions execution
-        join scaler.ac05_query_fixture_results result using (query_execution_id)) <> 10
+        join scaler.ac05_query_fixture_results result
+          on result.query_execution_id = execution.query_execution_id) <> 10
   then
     raise exception 'AC05 execution ledger contains missing or unbound fixture results';
   end if;
 
   select count(*) into actual
   from scaler.ac05_query_fixture_results result
-  join scaler.query_executions execution using (query_execution_id)
-  join scaler.graph_versions graph using (graph_version_id)
+  join scaler.query_executions execution
+    on execution.query_execution_id = result.query_execution_id
+  join scaler.graph_versions graph
+    on graph.graph_version_id = result.graph_version_id
+   and graph.graph_version_id = execution.graph_version_id
   where execution.graph_version_id = result.graph_version_id
     and graph.ledger_state_hash = result.graph_version_ledger_state_hash
     and execution.returned_row_count = 1;
@@ -78,8 +88,11 @@ begin
 
   select count(*) into actual
   from scaler.ac05_query_fixture_results result
-  join scaler.query_executions execution using (query_execution_id)
-  join scaler.access_decisions decision using (access_decision_id)
+  join scaler.query_executions execution
+    on execution.query_execution_id = result.query_execution_id
+  join scaler.access_decisions decision
+    on decision.access_decision_id = result.access_decision_id
+   and decision.access_decision_id = execution.access_decision_id
   where decision.request_id = execution.request_id
     and decision.decision = 'ALLOW'
     and decision.mcp_capability = 'query'
@@ -150,5 +163,8 @@ select
     and decision.evaluated_before_retrieval
     and decision.evaluated_at < execution.started_at) as prior_allow_decisions
 from scaler.ac05_query_fixture_results result
-join scaler.access_decisions decision using (access_decision_id)
-join scaler.query_executions execution using (query_execution_id);
+join scaler.access_decisions decision
+  on decision.access_decision_id = result.access_decision_id
+join scaler.query_executions execution
+  on execution.query_execution_id = result.query_execution_id
+ and execution.access_decision_id = decision.access_decision_id;

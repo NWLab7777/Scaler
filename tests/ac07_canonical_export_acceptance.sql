@@ -54,7 +54,9 @@ begin
   end loop;
 
   if scaler.rfc8785_canonical_json('{"דּ":1,"😀":2,"€":3}'::jsonb)
-       <> '{"€":3,"😀":2,"דּ":1}' then
+       <> '{"דּ":1,"€":3,"😀":2}'
+     or scaler.rfc8785_canonical_json('{"דּ":1,"😀":2,"€":3}'::jsonb)
+       is not normalized NFC then
     raise exception 'object keys are not ordered by UTF-16 code units';
   end if;
 

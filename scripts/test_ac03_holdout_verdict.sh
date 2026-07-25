@@ -18,6 +18,7 @@ python3 "${repo_root}/scripts/check_ac03_holdout_verdict_contract.py"
 
 sql_files=(
   "${repo_root}/supabase/migrations/202607250001_ac01_knowledge_ledger.sql"
+  "${repo_root}/supabase/migrations/202607250002_ac02_approval_lifecycle.sql"
   "${repo_root}/supabase/migrations/202607250003_ac02_mcp_access_matrix.sql"
   "${repo_root}/supabase/migrations/202607250006_ac03_governed_evaluation_versions.sql"
   "${repo_root}/supabase/migrations/202607250007_ac03_scenario_set_versions.sql"

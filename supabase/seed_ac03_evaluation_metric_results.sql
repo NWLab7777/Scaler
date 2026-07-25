@@ -29,17 +29,15 @@ with judgment_digest as (
     ('e3900000-0000-0000-0000-000000000001'::uuid,
      'raw_agreement'::scaler.evaluation_metric_name, 'raw_agreement_v1'::text,
      1.000000::numeric(9,6), 0.166667::numeric(9,6), 1.000000::numeric(9,6),
-     0.800::numeric(4,3), 'PASS'::scaler.operation_outcome,
      '2026-08-25T09:01:00Z'::timestamptz),
     ('e3900000-0000-0000-0000-000000000002'::uuid,
      'fleiss_kappa'::scaler.evaluation_metric_name, 'fleiss_kappa_v1'::text,
      1.000000::numeric(9,6), 0.166667::numeric(9,6), 1.000000::numeric(9,6),
-     0.600::numeric(4,3), 'PASS'::scaler.operation_outcome,
      '2026-08-25T09:01:01Z'::timestamptz)
   ) metric(
     evaluation_metric_result_id, metric_name, formula_version,
     observed_agreement, expected_agreement, measured_value,
-    evaluated_threshold, operation_outcome, computed_at
+    computed_at
   )
 ), result_rows as (
   select
@@ -51,8 +49,24 @@ with judgment_digest as (
     24::integer as scenario_count, 4::integer as raters_per_scenario,
     metric.observed_agreement, metric.expected_agreement, metric.measured_value,
     'e3700000-0000-0000-0000-000000000001'::uuid as threshold_policy_version_id,
-    metric.evaluated_threshold, metric.operation_outcome, metric.computed_at
-  from metric_rows metric cross join judgment_digest digest
+    case metric.metric_name
+      when 'raw_agreement' then threshold_freeze.raw_agreement_threshold
+      else threshold_freeze.fleiss_kappa_threshold
+    end as evaluated_threshold,
+    scaler.derive_evaluation_metric_outcome(
+      metric.metric_name,
+      metric.measured_value,
+      metric.expected_agreement,
+      case metric.metric_name
+        when 'raw_agreement' then threshold_freeze.raw_agreement_threshold
+        else threshold_freeze.fleiss_kappa_threshold
+      end
+    ) as operation_outcome,
+    metric.computed_at
+  from metric_rows metric
+  cross join judgment_digest digest
+  join scaler.agreement_threshold_freezes threshold_freeze
+    on threshold_freeze.agreement_threshold_freeze_id = 'e3700000-0000-0000-0000-000000000001'
 )
 insert into scaler.evaluation_metric_results
 select result_rows.*,

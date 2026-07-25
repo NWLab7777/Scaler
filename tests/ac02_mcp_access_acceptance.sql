@@ -31,13 +31,13 @@ select
       then 'ALLOW'::scaler.access_decision_outcome
     else 'DENY'::scaler.access_decision_outcome
   end,
-  case when grant_state.value = 'active' and capability.value = 'approve' and actor.kind = 'agent' then 0 else 1 end,
+  case when capability.value = 'approve' and actor.kind = 'agent' then 0 else 1 end,
   case
     when grant_state.value = 'active' and not (capability.value = 'approve' and actor.kind = 'agent') then 1
     else 0
   end,
   case
-    when grant_state.value = 'active' and capability.value = 'approve' and actor.kind = 'agent'
+    when capability.value = 'approve' and actor.kind = 'agent'
       then array['agent_approve_prohibited']
     when grant_state.value = 'active' then array['active_capability_grant']
     when grant_state.value = 'expired' then array['grant_expired']
@@ -55,13 +55,13 @@ select
       else 'DENY'
     end,
     'expected_grant_row_count', case
-      when grant_state.value = 'active' and capability.value = 'approve' and actor.kind = 'agent' then 0 else 1
+      when capability.value = 'approve' and actor.kind = 'agent' then 0 else 1
     end,
     'expected_returned_row_count', case
       when grant_state.value = 'active' and not (capability.value = 'approve' and actor.kind = 'agent') then 1 else 0
     end,
     'expected_reason_codes', case
-      when grant_state.value = 'active' and capability.value = 'approve' and actor.kind = 'agent'
+      when capability.value = 'approve' and actor.kind = 'agent'
         then array['agent_approve_prohibited']
       when grant_state.value = 'active' then array['active_capability_grant']
       when grant_state.value = 'expired' then array['grant_expired']
@@ -84,6 +84,7 @@ do $$
 declare
   actual integer;
   expected_hash text;
+  mismatch_details text;
   grant_blocked boolean := false;
   mutation_blocked boolean := false;
 begin
@@ -138,8 +139,7 @@ begin
       else 'DENY'::scaler.access_decision_outcome
     end
     and fixture.expected_grant_row_count = case
-      when fixture.grant_state = 'active'
-        and fixture.mcp_capability = 'approve' and fixture.actor_kind = 'agent' then 0
+      when fixture.mcp_capability = 'approve' and fixture.actor_kind = 'agent' then 0
       else 1
     end
     and fixture.expected_returned_row_count = case
@@ -148,8 +148,7 @@ begin
       else 0
     end
     and fixture.expected_reason_codes = case
-      when fixture.grant_state = 'active'
-        and fixture.mcp_capability = 'approve' and fixture.actor_kind = 'agent'
+      when fixture.mcp_capability = 'approve' and fixture.actor_kind = 'agent'
         then array['agent_approve_prohibited']
       when fixture.grant_state = 'active' then array['active_capability_grant']
       when fixture.grant_state = 'expired' then array['grant_expired']
@@ -159,14 +158,15 @@ begin
   if actual <> 40 then raise exception 'registered outcomes differ from independent dimension derivation'; end if;
 
   select count(*) into actual from scaler.capability_grants;
-  if actual <> 39 then raise exception 'expected 39 grant rows after one prohibited active agent-approve attempt, got %', actual; end if;
+  if actual <> 36 then raise exception 'expected 36 grant rows because agents can never receive approve, got %', actual; end if;
 
   select count(*) into actual
   from scaler.mcp_access_fixture_cases fixture
-  left join scaler.capability_grants grant
-    on grant.actor_id = fixture.actor_id and grant.mcp_capability = fixture.mcp_capability
-    and grant.capability_grant_id = scaler.fixture_uuid('grant:' || fixture.fixture_case_id::text)
-  where (case when grant.capability_grant_id is null then 0 else 1 end) = fixture.expected_grant_row_count;
+  left join scaler.capability_grants capability_grant
+    on capability_grant.actor_id = fixture.actor_id
+    and capability_grant.mcp_capability = fixture.mcp_capability
+    and capability_grant.capability_grant_id = scaler.fixture_uuid('grant:' || fixture.fixture_case_id::text)
+  where (case when capability_grant.capability_grant_id is null then 0 else 1 end) = fixture.expected_grant_row_count;
   if actual <> 40 then raise exception 'fixture grant row counts differ from registered expectations'; end if;
 
   select count(*) into actual
@@ -176,11 +176,12 @@ begin
     and attempt.operation_outcome = 'BLOCK'
     and attempt.reason_codes = array['agent_approve_prohibited']
     and not exists (
-      select 1 from scaler.capability_grants grant
-      where grant.actor_id = attempt.actor_id and grant.mcp_capability = attempt.mcp_capability
-        and grant.status = 'active'
-        and '2026-07-25T03:00:00Z'::timestamptz >= grant.valid_from
-        and '2026-07-25T03:00:00Z'::timestamptz < grant.valid_to
+      select 1 from scaler.capability_grants capability_grant
+      where capability_grant.actor_id = attempt.actor_id
+        and capability_grant.mcp_capability = attempt.mcp_capability
+        and capability_grant.status = 'active'
+        and '2026-07-25T03:00:00Z'::timestamptz >= capability_grant.valid_from
+        and '2026-07-25T03:00:00Z'::timestamptz < capability_grant.valid_to
     );
   if actual <> 1 then raise exception 'active agent-approve was not preserved as one prohibited zero-grant attempt'; end if;
 
@@ -194,7 +195,32 @@ begin
     and decision.actor_id = fixture.actor_id
     and decision.mcp_capability = fixture.mcp_capability
     and decision.evaluated_before_retrieval;
-  if actual <> 40 then raise exception 'AccessDecision or returned rows differ from registered expectations'; end if;
+  if actual <> 40 then
+    select string_agg(
+      format(
+        '%s actual=%s/%s/%s expected=%s/%s/%s',
+        fixture.stable_key,
+        decision.decision,
+        decision.reason_codes,
+        result.returned_row_count,
+        fixture.expected_decision,
+        fixture.expected_reason_codes,
+        fixture.expected_returned_row_count
+      ),
+      '; ' order by fixture.stable_key
+    )
+    into mismatch_details
+    from scaler.mcp_access_fixture_cases fixture
+    join scaler.mcp_access_fixture_results result using (fixture_case_id)
+    join scaler.access_decisions decision using (access_decision_id)
+    where decision.decision is distinct from fixture.expected_decision
+       or decision.reason_codes is distinct from fixture.expected_reason_codes
+       or result.returned_row_count is distinct from fixture.expected_returned_row_count
+       or decision.actor_id is distinct from fixture.actor_id
+       or decision.mcp_capability is distinct from fixture.mcp_capability
+       or not decision.evaluated_before_retrieval;
+    raise exception 'AccessDecision or returned rows differ for % matched cases: %', actual, mismatch_details;
+  end if;
 
   select count(*) into actual from scaler.access_decisions where decision = 'ALLOW';
   if actual <> 9 then raise exception 'expected exactly 9 ALLOW AccessDecisions, got %', actual; end if;

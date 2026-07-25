@@ -97,7 +97,9 @@ def main() -> int:
     for token in (
         "expected_candidate_count integer not null default 1",
         "expected_span_count integer not null default 1",
-        "expected_content_hash text generated always as",
+        "expected_content_hash text,",
+        "set expected_content_hash = encode(",
+        "alter column expected_content_hash set not null",
         "expected_ingestion_status scaler.run_status not null default 'succeeded'",
         "expected_extraction_status scaler.run_status not null default 'succeeded'",
         "'cases', (",
