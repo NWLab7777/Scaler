@@ -1,5 +1,85 @@
 \set ON_ERROR_STOP on
 
+create temporary table ac02_mcp_registry_oracle (
+  ordinal integer primary key,
+  fixture_case_id uuid not null unique,
+  stable_key text not null unique,
+  mcp_capability scaler.mcp_capability not null,
+  grant_state scaler.mcp_fixture_grant_state not null,
+  actor_id uuid not null,
+  actor_kind scaler.actor_kind not null,
+  request_at timestamptz not null,
+  expected_decision scaler.access_decision_outcome not null,
+  expected_grant_row_count integer not null,
+  expected_returned_row_count integer not null,
+  expected_reason_codes text[] not null,
+  expected_case_hash text not null
+) on commit preserve rows;
+
+insert into ac02_mcp_registry_oracle
+select
+  row_number() over (order by capability.ordinal, grant_state.ordinal, actor.ordinal),
+  scaler.fixture_uuid('ac02.2:' || capability.value || ':' || grant_state.value || ':' || actor.kind),
+  capability.value || ':' || grant_state.value || ':' || actor.kind,
+  capability.value::scaler.mcp_capability,
+  grant_state.value::scaler.mcp_fixture_grant_state,
+  actor.actor_id,
+  actor.kind::scaler.actor_kind,
+  '2026-07-25T03:00:00Z'::timestamptz,
+  case
+    when grant_state.value = 'active' and not (capability.value = 'approve' and actor.kind = 'agent')
+      then 'ALLOW'::scaler.access_decision_outcome
+    else 'DENY'::scaler.access_decision_outcome
+  end,
+  case when grant_state.value = 'active' and capability.value = 'approve' and actor.kind = 'agent' then 0 else 1 end,
+  case
+    when grant_state.value = 'active' and not (capability.value = 'approve' and actor.kind = 'agent') then 1
+    else 0
+  end,
+  case
+    when grant_state.value = 'active' and capability.value = 'approve' and actor.kind = 'agent'
+      then array['agent_approve_prohibited']
+    when grant_state.value = 'active' then array['active_capability_grant']
+    when grant_state.value = 'expired' then array['grant_expired']
+    when grant_state.value = 'future' then array['grant_not_yet_valid']
+    else array['grant_revoked']
+  end,
+  encode(extensions.digest(convert_to(jsonb_build_object(
+    'stable_key', capability.value || ':' || grant_state.value || ':' || actor.kind,
+    'mcp_capability', capability.value,
+    'grant_state', grant_state.value,
+    'actor_id', actor.actor_id,
+    'actor_kind', actor.kind,
+    'expected_decision', case
+      when grant_state.value = 'active' and not (capability.value = 'approve' and actor.kind = 'agent') then 'ALLOW'
+      else 'DENY'
+    end,
+    'expected_grant_row_count', case
+      when grant_state.value = 'active' and capability.value = 'approve' and actor.kind = 'agent' then 0 else 1
+    end,
+    'expected_returned_row_count', case
+      when grant_state.value = 'active' and not (capability.value = 'approve' and actor.kind = 'agent') then 1 else 0
+    end,
+    'expected_reason_codes', case
+      when grant_state.value = 'active' and capability.value = 'approve' and actor.kind = 'agent'
+        then array['agent_approve_prohibited']
+      when grant_state.value = 'active' then array['active_capability_grant']
+      when grant_state.value = 'expired' then array['grant_expired']
+      when grant_state.value = 'future' then array['grant_not_yet_valid']
+      else array['grant_revoked']
+    end
+  )::text, 'UTF8'), 'sha256'), 'hex')
+from (values
+  (1, 'query'), (2, 'propose'), (3, 'edit_candidate'), (4, 'request_approval'), (5, 'approve')
+) capability(ordinal, value)
+cross join (values
+  (1, 'active'), (2, 'expired'), (3, 'future'), (4, 'revoked')
+) grant_state(ordinal, value)
+cross join (values
+  (1, 'human', '00000000-0000-0000-0000-000000000003'::uuid),
+  (2, 'agent', '00000000-0000-0000-0000-000000000010'::uuid)
+) actor(ordinal, kind, actor_id);
+
 do $$
 declare
   actual integer;
@@ -15,6 +95,29 @@ begin
     from scaler.mcp_access_fixture_cases group by 1, 2, 3
   ) dimensions;
   if actual <> 40 then raise exception 'MCP fixture dimensions do not form exactly 40 unique cells'; end if;
+
+  select count(*) into actual from ac02_mcp_registry_oracle;
+  if actual <> 40 then raise exception 'independent MCP registry oracle does not contain exactly 40 cases'; end if;
+
+  select count(*) into actual
+  from ac02_mcp_registry_oracle oracle
+  full join scaler.mcp_access_fixture_cases fixture using (fixture_case_id)
+  where oracle.fixture_case_id is null
+     or fixture.fixture_case_id is null
+     or fixture.stable_key is distinct from oracle.stable_key
+     or fixture.mcp_capability is distinct from oracle.mcp_capability
+     or fixture.grant_state is distinct from oracle.grant_state
+     or fixture.actor_id is distinct from oracle.actor_id
+     or fixture.actor_kind is distinct from oracle.actor_kind
+     or fixture.request_at is distinct from oracle.request_at
+     or fixture.expected_decision is distinct from oracle.expected_decision
+     or fixture.expected_grant_row_count is distinct from oracle.expected_grant_row_count
+     or fixture.expected_returned_row_count is distinct from oracle.expected_returned_row_count
+     or fixture.expected_reason_codes is distinct from oracle.expected_reason_codes
+     or fixture.expected_case_hash is distinct from oracle.expected_case_hash;
+  if actual <> 0 then
+    raise exception '% registered MCP cases differ from the independent identity/value/hash oracle', actual;
+  end if;
 
   if exists (select 1 from scaler.mcp_access_fixture_cases group by mcp_capability having count(*) <> 8)
     or exists (select 1 from scaler.mcp_access_fixture_cases group by grant_state having count(*) <> 10)
@@ -137,18 +240,24 @@ begin
     'actor_kind', fixture.actor_kind,
     'expected_decision', fixture.expected_decision,
     'expected_grant_row_count', fixture.expected_grant_row_count,
-    'expected_returned_row_count', fixture.expected_returned_row_count
+    'expected_returned_row_count', fixture.expected_returned_row_count,
+    'expected_reason_codes', fixture.expected_reason_codes
   )::text, 'UTF8'), 'sha256'), 'hex');
   if actual <> 40 then raise exception 'one or more registered case hashes is not reproducible'; end if;
 
   select encode(extensions.digest(convert_to(
     string_agg(stable_key || ':' || expected_case_hash, E'\n' order by stable_key),
     'UTF8'), 'sha256'), 'hex')
-  into expected_hash from scaler.mcp_access_fixture_cases;
+  into expected_hash from ac02_mcp_registry_oracle;
   if expected_hash is distinct from (
     select expected_values_hash from scaler.mcp_access_fixture_manifests
     where fixture_manifest_id = 'a2400000-0000-0000-0000-000000000001'
-  ) then raise exception 'registered expected-values hash differs from the 40 cases'; end if;
+  ) then raise exception 'registered expected-values hash differs from the independent 40-case oracle'; end if;
+
+  if (select case_refs from scaler.mcp_access_fixture_manifests
+      where fixture_manifest_id = 'a2400000-0000-0000-0000-000000000001')
+     is distinct from (select array_agg(fixture_case_id order by ordinal) from ac02_mcp_registry_oracle)
+  then raise exception 'registered manifest case_refs differ from the independent ordered oracle'; end if;
 
   select count(*) into actual
   from scaler.mcp_access_fixture_results result

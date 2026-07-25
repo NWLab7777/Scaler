@@ -174,6 +174,19 @@ create table scaler.extraction_run_sources (
   primary key (extraction_run_id, source_revision_id)
 );
 
+create table scaler.graph_version_source_revisions (
+  graph_version_id uuid not null references scaler.graph_versions (graph_version_id),
+  source_revision_id uuid not null references scaler.source_revisions (source_revision_id),
+  ingestion_run_id uuid not null references scaler.ingestion_runs (ingestion_run_id),
+  original_locator_snapshot text not null,
+  captured_at timestamptz not null,
+  observed_at timestamptz not null,
+  content_hash text not null check (content_hash ~ '^[0-9a-f]{64}$'),
+  primary key (graph_version_id, source_revision_id),
+  unique (graph_version_id, ingestion_run_id),
+  check (observed_at <= captured_at)
+);
+
 create table scaler.candidate_outputs (
   candidate_output_id uuid primary key,
   extraction_run_id uuid not null references scaler.extraction_runs (extraction_run_id),
@@ -402,6 +415,133 @@ begin
 end;
 $$;
 
+create function scaler.validate_graph_version_source_revision() returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not exists (
+    select 1
+    from scaler.source_revisions sr
+    join scaler.ingestion_runs ir on ir.ingestion_run_id = sr.ingestion_run_id
+    join scaler.extraction_run_sources ers on ers.source_revision_id = sr.source_revision_id
+    join scaler.extraction_runs er on er.extraction_run_id = ers.extraction_run_id
+    join scaler.graph_versions gv on gv.graph_version_id = new.graph_version_id
+    where sr.source_revision_id = new.source_revision_id
+      and sr.ingestion_run_id = new.ingestion_run_id
+      and sr.original_locator_snapshot = new.original_locator_snapshot
+      and sr.captured_at = new.captured_at
+      and sr.observed_at = new.observed_at
+      and sr.content_hash = new.content_hash
+      and sr.captured_at <= gv.created_at
+      and ir.status = 'succeeded'
+      and ir.completed_at is not null
+      and ir.completed_at <= gv.created_at
+      and er.status = 'succeeded'
+      and er.validation_error_count = 0
+      and er.completed_at is not null
+      and er.completed_at <= gv.created_at
+  ) then
+    raise exception 'GraphVersion provenance must exactly snapshot a completed ingestion and extraction lineage';
+  end if;
+  return new;
+end;
+$$;
+
+create function scaler.materialize_graph_version(
+  p_graph_version_id uuid,
+  p_parent_graph_version_id uuid,
+  p_created_at timestamptz,
+  p_created_by_actor_id uuid,
+  p_trigger_type text,
+  p_schema_version text,
+  p_policy_version_refs uuid[] default '{}'
+) returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  materialized_source_count integer;
+  provenance_snapshot jsonb;
+  state_hash text;
+begin
+  select jsonb_agg(
+    jsonb_build_object(
+      'source_revision_id', provenance.source_revision_id,
+      'ingestion_run_id', provenance.ingestion_run_id,
+      'original_locator_snapshot', provenance.original_locator_snapshot,
+      'captured_at', to_char(
+        provenance.captured_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
+      ),
+      'observed_at', to_char(
+        provenance.observed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
+      ),
+      'content_hash', provenance.content_hash
+    ) order by provenance.source_revision_id
+  ) into provenance_snapshot
+  from (
+    select distinct
+      sr.source_revision_id,
+      sr.ingestion_run_id,
+      sr.original_locator_snapshot,
+      sr.captured_at,
+      sr.observed_at,
+      sr.content_hash
+    from scaler.source_revisions sr
+    join scaler.ingestion_runs ir on ir.ingestion_run_id = sr.ingestion_run_id
+    join scaler.extraction_run_sources ers on ers.source_revision_id = sr.source_revision_id
+    join scaler.extraction_runs er on er.extraction_run_id = ers.extraction_run_id
+    where ir.status = 'succeeded'
+      and ir.completed_at is not null
+      and ir.completed_at <= p_created_at
+      and sr.captured_at <= p_created_at
+      and er.status = 'succeeded'
+      and er.validation_error_count = 0
+      and er.completed_at is not null
+      and er.completed_at <= p_created_at
+  ) provenance;
+
+  materialized_source_count := jsonb_array_length(coalesce(provenance_snapshot, '[]'::jsonb));
+  if materialized_source_count = 0 then
+    raise exception 'GraphVersion materialization requires at least one completed source lineage';
+  end if;
+
+  state_hash := encode(
+    extensions.digest(convert_to(provenance_snapshot::text, 'UTF8'), 'sha256'),
+    'hex'
+  );
+
+  insert into scaler.graph_versions (
+    graph_version_id, parent_graph_version_id, created_at, created_by_actor_id,
+    trigger_type, schema_version, policy_version_refs, ledger_state_hash
+  ) values (
+    p_graph_version_id, p_parent_graph_version_id, p_created_at, p_created_by_actor_id,
+    p_trigger_type, p_schema_version, p_policy_version_refs, state_hash
+  );
+
+  insert into scaler.graph_version_source_revisions (
+    graph_version_id, source_revision_id, ingestion_run_id, original_locator_snapshot,
+    captured_at, observed_at, content_hash
+  )
+  select
+    p_graph_version_id, provenance.source_revision_id, provenance.ingestion_run_id,
+    provenance.original_locator_snapshot, provenance.captured_at,
+    provenance.observed_at, provenance.content_hash
+  from jsonb_to_recordset(provenance_snapshot) as provenance(
+    source_revision_id uuid,
+    ingestion_run_id uuid,
+    original_locator_snapshot text,
+    captured_at timestamptz,
+    observed_at timestamptz,
+    content_hash text
+  );
+
+  return p_graph_version_id;
+end;
+$$;
+
 create trigger source_revisions_validate
 before insert on scaler.source_revisions
 for each row execute function scaler.validate_source_revision();
@@ -418,6 +558,10 @@ create trigger candidate_outputs_validate_payload
 before insert on scaler.candidate_outputs
 for each row execute function scaler.validate_candidate_payload();
 
+create trigger graph_version_source_revisions_validate
+before insert on scaler.graph_version_source_revisions
+for each row execute function scaler.validate_graph_version_source_revision();
+
 create trigger approval_votes_validate_human
 before insert on scaler.approval_votes
 for each row execute function scaler.validate_human_approval_vote();
@@ -433,7 +577,8 @@ begin
   foreach table_name in array array[
     'governance_transitions', 'approval_votes', 'artifact_objects', 'source_revisions',
     'source_spans', 'extraction_schema_versions', 'model_route_versions',
-    'graph_versions', 'extraction_runs', 'extraction_run_sources', 'candidate_outputs',
+    'graph_versions', 'extraction_runs', 'extraction_run_sources',
+    'graph_version_source_revisions', 'candidate_outputs',
     'candidate_output_spans', 'tacit_knowledge_records', 'fixture_manifests',
     'fixture_cases', 'fixture_executions'
   ] loop
@@ -458,6 +603,7 @@ alter table scaler.model_route_versions enable row level security;
 alter table scaler.graph_versions enable row level security;
 alter table scaler.extraction_runs enable row level security;
 alter table scaler.extraction_run_sources enable row level security;
+alter table scaler.graph_version_source_revisions enable row level security;
 alter table scaler.candidate_outputs enable row level security;
 alter table scaler.candidate_output_spans enable row level security;
 alter table scaler.tacit_knowledge_records enable row level security;

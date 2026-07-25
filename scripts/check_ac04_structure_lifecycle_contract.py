@@ -73,17 +73,32 @@ def main() -> int:
         "'lifecycle-deprecated'",
         "Reject before experiment without inventing experimental_started_at.",
         "Deprecate while preserving the prior experimental timestamp.",
+        "Attempt candidate at 14 elapsed days with only 4 qualified uses.",
+        "case when structure_ordinal = 3 then 4 else 10 end",
+        "'c4100000-0000-0000-0000-000000000305'",
+        "Candidate gate satisfied after 14 elapsed days and at least 5 qualified uses.",
         "'danger', 90",
     ):
         require(seed, token, SEED)
 
+    four_use_attempt = seed.index("Attempt candidate at 14 elapsed days with only 4 qualified uses.")
+    fifth_use = seed.index("'c4100000-0000-0000-0000-000000000305'")
+    candidate_pass = seed.index("Candidate gate satisfied after 14 elapsed days and at least 5 qualified uses.")
+    if not four_use_attempt < fifth_use < candidate_pass:
+        raise AssertionError(
+            "candidate boundary fixture must attempt HOLD with four uses before adding the fifth use and retrying"
+        )
+
     for token in (
         "only % of 6 structure lifecycle fixtures",
+        "one or more six-state fixtures violates its exact experimental_started_at expectation",
         "candidate gate did not anchor 14 elapsed days and 5 qualified uses",
+        "candidate promotion at 14 elapsed days did not HOLD with only 4 qualified uses",
         "official gate did not enforce 30 days, 10 uses, 2 humans, 2 workflows, and rollback proof",
         "active promotion-blocking error did not leave authoritative state unchanged with an audited HOLD",
         "failed direct transition did not leave official state unchanged",
         "rejected pre-experiment structure invented experimental_started_at",
+        "rejected structure did not preserve its prior experimental_started_at",
         "deprecated structure did not preserve its prior experimental_started_at",
     ):
         require(acceptance, token, ACCEPTANCE)

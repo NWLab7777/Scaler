@@ -220,6 +220,8 @@ declare
   range_keys text[];
   blueprint_keys text[];
   critical_keys text[];
+  raw_agreement_keys text[];
+  fleiss_kappa_keys text[];
   calculation_keys text[];
 begin
   perform scaler.require_joint_executive_approval(
@@ -234,14 +236,21 @@ begin
   from jsonb_object_keys(new.policy_range -> 'blueprint_alignment') key;
   select array_agg(key order by key) into critical_keys
   from jsonb_object_keys(new.policy_range -> 'critical_blueprint_alignment') key;
+  select array_agg(key order by key) into raw_agreement_keys
+  from jsonb_object_keys(new.policy_range -> 'raw_agreement') key;
+  select array_agg(key order by key) into fleiss_kappa_keys
+  from jsonb_object_keys(new.policy_range -> 'fleiss_kappa') key;
   select array_agg(key order by key) into calculation_keys
   from jsonb_object_keys(new.calculation_method) key;
 
   if range_keys is distinct from array[
-      'blueprint_alignment', 'critical_blueprint_alignment', 'relation'
+      'blueprint_alignment', 'critical_blueprint_alignment',
+      'fleiss_kappa', 'raw_agreement', 'relation'
     ]::text[]
     or blueprint_keys is distinct from array['maximum', 'minimum']::text[]
     or critical_keys is distinct from array['maximum', 'minimum']::text[]
+    or raw_agreement_keys is distinct from array['maximum', 'minimum']::text[]
+    or fleiss_kappa_keys is distinct from array['maximum', 'minimum']::text[]
     or calculation_keys is distinct from array[
       'confidence_level', 'lower_quantile', 'resample_algorithm', 'resample_count',
       'resample_unit', 'rounding', 'statistic'
@@ -250,6 +259,10 @@ begin
     or jsonb_typeof(new.policy_range -> 'blueprint_alignment' -> 'maximum') <> 'number'
     or jsonb_typeof(new.policy_range -> 'critical_blueprint_alignment' -> 'minimum') <> 'number'
     or jsonb_typeof(new.policy_range -> 'critical_blueprint_alignment' -> 'maximum') <> 'number'
+    or jsonb_typeof(new.policy_range -> 'raw_agreement' -> 'minimum') <> 'number'
+    or jsonb_typeof(new.policy_range -> 'raw_agreement' -> 'maximum') <> 'number'
+    or jsonb_typeof(new.policy_range -> 'fleiss_kappa' -> 'minimum') <> 'number'
+    or jsonb_typeof(new.policy_range -> 'fleiss_kappa' -> 'maximum') <> 'number'
     or new.policy_range ->> 'relation' <> 'blueprint_lte_critical'
     or (new.policy_range #>> '{blueprint_alignment,minimum}')::numeric < 0
     or (new.policy_range #>> '{blueprint_alignment,maximum}')::numeric > 1
@@ -259,6 +272,10 @@ begin
     or (new.policy_range #>> '{critical_blueprint_alignment,maximum}')::numeric > 1
     or (new.policy_range #>> '{critical_blueprint_alignment,minimum}')::numeric
        > (new.policy_range #>> '{critical_blueprint_alignment,maximum}')::numeric
+    or (new.policy_range #>> '{raw_agreement,minimum}')::numeric <> 0.80
+    or (new.policy_range #>> '{raw_agreement,maximum}')::numeric <> 0.95
+    or (new.policy_range #>> '{fleiss_kappa,minimum}')::numeric <> 0.60
+    or (new.policy_range #>> '{fleiss_kappa,maximum}')::numeric <> 0.85
     or new.calculation_method ->> 'statistic' <> 'exact_structured_pair_alignment'
     or new.calculation_method ->> 'resample_unit' <> 'judgment'
     or (new.calculation_method ->> 'resample_count')::integer <> 10000

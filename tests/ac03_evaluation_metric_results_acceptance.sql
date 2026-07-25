@@ -59,6 +59,31 @@ end;
 $$;
 
 do $$
+begin
+  if scaler.derive_evaluation_metric_outcome(
+       'raw_agreement', 0.799999, 0.500000, 0.800
+     ) <> 'HOLD' then
+    raise exception 'raw-agreement threshold miss did not return HOLD';
+  end if;
+  if scaler.derive_evaluation_metric_outcome(
+       'fleiss_kappa', 0.599999, 0.500000, 0.600
+     ) <> 'HOLD' then
+    raise exception 'Fleiss-kappa threshold miss did not return HOLD';
+  end if;
+  if scaler.derive_evaluation_metric_outcome(
+       'fleiss_kappa', 1.000000, 1.000000, 0.600
+     ) <> 'HOLD' then
+    raise exception 'degenerate Fleiss-kappa denominator did not return HOLD';
+  end if;
+  if scaler.derive_evaluation_metric_outcome(
+       'raw_agreement', 0.800000, 0.500000, 0.800
+     ) <> 'PASS' then
+    raise exception 'raw-agreement threshold equality did not return PASS';
+  end if;
+end;
+$$;
+
+do $$
 declare
   rejected integer := 0;
   attempted scaler.evaluation_metric_results%rowtype;

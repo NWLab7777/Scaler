@@ -57,6 +57,18 @@ begin
     raise exception 'ScenarioSetVersion requires effective blueprint and decision taxonomy versions';
   end if;
 
+  if exists (
+    select 1
+    from scaler.evaluation_policy_versions policy
+    where new.scenario_set_version_id = any(policy.scenario_set_version_refs)
+      and (
+        new.blueprint_version_id <> policy.blueprint_version_id
+        or new.decision_taxonomy_version_id <> policy.decision_taxonomy_version_id
+      )
+  ) then
+    raise exception 'policy-referenced ScenarioSetVersion must use the policy blueprint and decision taxonomy versions';
+  end if;
+
   if (select count(*) from scaler.source_revisions
       where source_revision_id = any(new.source_revision_refs))
      <> cardinality(new.source_revision_refs) then

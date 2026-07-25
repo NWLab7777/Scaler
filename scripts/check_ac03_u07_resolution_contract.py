@@ -29,7 +29,9 @@ def main() -> int:
         "add column u07_resolution_metadata jsonb",
         "create function scaler.resolve_u07_threshold",
         "perform scaler.require_joint_executive_approval",
+        "first successor EvaluationPolicyVersion requires completed U07 resolution",
         "threshold changes require immutable U07 resolution metadata",
+        "registration.registered_at > new.effective_from",
         "U07 resolution metadata does not match the registered calculation",
         "'u07_resolution_metadata', new.u07_resolution_metadata",
     ):
@@ -48,6 +50,9 @@ def main() -> int:
         "CEO-only U07 resolution was accepted",
         "denied U07 resolution changed authoritative policy state",
         "joint approval accepted U07 metadata that mismatched the calculation",
+        "unresolved first successor EvaluationPolicyVersion was accepted",
+        "U07 policy was created before calculation registration",
+        "premature U07 resolution changed authoritative policy state",
         "approved U07 successor threshold or resolution metadata was mutable",
         "'PASS' as ac03_sub_ac_3_3_2",
     ):

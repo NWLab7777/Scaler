@@ -98,7 +98,7 @@ begin
   select count(*) into actual
   from scaler.threshold_selection_rule_versions selection_rule
   where selection_rule.version = 'threshold_selection_rule_v1'
-    and selection_rule.policy_range = '{"blueprint_alignment":{"minimum":0.900,"maximum":1.000},"critical_blueprint_alignment":{"minimum":1.000,"maximum":1.000},"relation":"blueprint_lte_critical"}'::jsonb
+    and selection_rule.policy_range = '{"blueprint_alignment":{"minimum":0.900,"maximum":1.000},"critical_blueprint_alignment":{"minimum":1.000,"maximum":1.000},"raw_agreement":{"minimum":0.800,"maximum":0.950},"fleiss_kappa":{"minimum":0.600,"maximum":0.850},"relation":"blueprint_lte_critical"}'::jsonb
     and selection_rule.calculation_method = '{"statistic":"exact_structured_pair_alignment","resample_unit":"judgment","resample_count":10000,"confidence_level":0.95,"lower_quantile":0.05,"resample_algorithm":"sha256_counter_v1","rounding":"floor_0.001"}'::jsonb
     and selection_rule.calibration_session_count = 2
     and selection_rule.requires_disjoint_sealed_holdout
@@ -139,6 +139,21 @@ begin
   and policy.threshold_selection_rule_version_id = 'e3000000-0000-0000-0000-000000000021'
   and policy.threshold_status = 'frozen';
   if actual <> 1 then raise exception 'EvaluationPolicyVersion hash or frozen thresholds are invalid'; end if;
+
+  select count(*) into actual
+  from scaler.scenarios scenario
+  join scaler.scenario_set_versions scenario_set using (scenario_set_version_id)
+  join scaler.evaluation_policy_versions policy
+    on scenario_set.scenario_set_version_id = any(policy.scenario_set_version_refs)
+  join scaler.governance_transitions transition
+    on transition.transition_id = scenario.approved_transition_id
+   and transition.target_ref = 'ScenarioExpectedPair:' || scenario.scenario_id::text
+   and transition.operation_outcome = 'PASS'
+  where scenario_set.blueprint_version_id = policy.blueprint_version_id
+    and scenario_set.decision_taxonomy_version_id = policy.decision_taxonomy_version_id;
+  if actual <> 24 then
+    raise exception 'all scenarios and expected pairs must share the policy blueprint and taxonomy versions';
+  end if;
 
   begin
     insert into scaler.governance_transitions values (
@@ -238,7 +253,7 @@ begin
       'e3000000-0000-0000-0000-000000000111', 1, null,
       array['e3000000-0000-0000-0000-000000000011'],
       'b3000000-0000-0000-0000-000000000001', 'd3000000-0000-0000-0000-000000000001',
-      array['ceo', 'cto', 'owner', 'authorized_agent'],
+      array['ceo', 'cto', 'security_lead', 'authorized_agent'],
       '{"agreement":{"formula":"fleiss_kappa_v1"},"blueprint_alignment":{"match":"exact_structured_pair"}}',
       'e3000000-0000-0000-0000-000000000021', 0.950, 1.000, 'frozen',
       'e3000000-0000-0000-0000-000000000112', '2026-07-25T07:05:55Z', repeat('0', 64)
@@ -268,7 +283,7 @@ begin
       'e3000000-0000-0000-0000-000000000121', 3, 'e3000000-0000-0000-0000-000000000001',
       array['e3000000-0000-0000-0000-000000000011'],
       'b3000000-0000-0000-0000-000000000001', 'd3000000-0000-0000-0000-000000000001',
-      array['ceo', 'cto', 'owner', 'authorized_agent'],
+      array['ceo', 'cto', 'security_lead', 'authorized_agent'],
       '{"agreement":{"formula":"fleiss_kappa_v1"},"blueprint_alignment":{"match":"exact_structured_pair"}}',
       'e3000000-0000-0000-0000-000000000021', 0.950, 1.000, 'frozen',
       'e3000000-0000-0000-0000-000000000122', '2026-07-25T07:07:30Z', repeat('0', 64)
@@ -300,7 +315,7 @@ begin
       array['e3000000-0000-0000-0000-000000000011']::uuid[] as scenario_set_version_refs,
       'b3000000-0000-0000-0000-000000000001'::uuid as blueprint_version_id,
       'd3000000-0000-0000-0000-000000000001'::uuid as decision_taxonomy_version_id,
-      array['ceo', 'cto', 'owner', 'authorized_agent']::text[] as participant_roles,
+      array['ceo', 'cto', 'security_lead', 'authorized_agent']::text[] as participant_roles,
       '{"agreement":{"formula":"fleiss_kappa_v1"},"blueprint_alignment":{"match":"exact_structured_pair"}}'::jsonb as metrics,
       'e3000000-0000-0000-0000-000000000021'::uuid as threshold_selection_rule_version_id,
       0.950::numeric(4,3) as blueprint_alignment_threshold,
@@ -376,6 +391,6 @@ select
      'e3000000-0000-0000-0000-000000000022',
      'e3000000-0000-0000-0000-000000000002'
    )) as executive_votes,
-  'PASS' as ac03_sub_ac_2;
+  'PASS' as ac03_sub_ac_3_1;
 
 rollback;

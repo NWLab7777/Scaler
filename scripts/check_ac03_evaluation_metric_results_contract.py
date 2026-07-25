@@ -26,6 +26,7 @@ def main() -> int:
 
     for token in (
         "create table scaler.evaluation_metric_results",
+        "create function scaler.derive_evaluation_metric_outcome",
         "'raw_agreement', 'fleiss_kappa'",
         "threshold_policy_version_id uuid not null",
         "EvaluationMetricResult requires the exact pre-frozen holdout threshold identity",
@@ -34,7 +35,8 @@ def main() -> int:
         "sum(count_ij * (count_ij - 1))",
         "sum(category_share * category_share)",
         "actual_measured := (actual_observed - actual_expected) / (1 - actual_expected)",
-        "expected_is_degenerate then 'HOLD'",
+        "metric_name = 'fleiss_kappa' and expected_agreement = 1 then 'HOLD'",
+        "required_outcome := scaler.derive_evaluation_metric_outcome",
         "must use only the exact pre-frozen threshold and derived outcome",
         "before update or delete on scaler.evaluation_metric_results",
     ):
@@ -55,6 +57,8 @@ def main() -> int:
         "requires the exact pre-frozen holdout threshold identity",
         "must use only the exact pre-frozen threshold and derived outcome",
         "expected four missing, mismatched, modified-threshold, and derived-outcome rejections",
+        "raw-agreement threshold miss did not return HOLD",
+        "Fleiss-kappa threshold miss did not return HOLD",
         "'PASS' as ac03_sub_ac_3_4_3",
     ):
         require(files[ACCEPTANCE], token, ACCEPTANCE)

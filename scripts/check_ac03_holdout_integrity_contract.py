@@ -33,7 +33,9 @@ def main() -> int:
         "exactly 24 sealed previously unseen scenarios disjoint from all development and calibration sets",
         "before update or delete on scaler.holdout_integrity_attestations",
         "check (purpose in ('calibration', 'validation'))",
-        "validation EvaluationSession requires an attested unseen disjoint holdout after unsealing",
+        "validation EvaluationSession must be the third blinded session after threshold freezing",
+        "prior_calibration_session_count <> 2",
+        "prior_validation_session_count <> 0",
     ):
         require(files[MIGRATION], token, MIGRATION)
 
@@ -51,6 +53,8 @@ def main() -> int:
         "holdout attestation did not prove exactly 24 sealed previously unseen scenarios",
         "holdout scenarios overlap development or calibration content",
         "holdout validation requires exactly 96 independent judgments",
+        "holdout validation was not the third blinded session after threshold freezing",
+        "validation EvaluationSession started before threshold freezing",
         "holdout judgments are not an independent 24 by 4 cross-product",
         "a development or calibration set was accepted as holdout validation",
         "expected two immutable holdout-attestation mutation rejections",

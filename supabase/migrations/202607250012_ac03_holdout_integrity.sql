@@ -132,6 +132,9 @@ declare
   required_actor_count integer;
   unsealed_at timestamptz;
   holdout_completed_at timestamptz;
+  threshold_frozen_at timestamptz;
+  prior_calibration_session_count integer;
+  prior_validation_session_count integer;
 begin
   select * into strict policy from scaler.evaluation_policy_versions
   where evaluation_policy_version_id = new.evaluation_policy_version_id;
@@ -153,6 +156,10 @@ begin
       raise exception 'EvaluationSession versions are not a valid preregistered blinded evaluation bundle';
     end if;
   else
+    select threshold_freeze.frozen_at into threshold_frozen_at
+    from scaler.agreement_threshold_freezes threshold_freeze
+    where threshold_freeze.evaluation_policy_version_id = new.evaluation_policy_version_id
+      and threshold_freeze.holdout_scenario_set_version_id = new.scenario_set_version_id;
     select lifecycle.occurred_at into unsealed_at
     from scaler.holdout_lifecycle_events lifecycle
     where lifecycle.holdout_scenario_set_version_id = new.scenario_set_version_id
@@ -162,8 +169,26 @@ begin
     where lifecycle.holdout_scenario_set_version_id = new.scenario_set_version_id
       and lifecycle.to_state = 'completed';
 
+    select count(*) into prior_calibration_session_count
+    from scaler.evaluation_sessions evaluation
+    where evaluation.purpose = 'calibration'
+      and evaluation.blinded
+      and evaluation.status = 'completed'
+      and evaluation.scenario_set_version_id = any(policy.scenario_set_version_refs)
+      and evaluation.completed_at < new.started_at;
+    select count(*) into prior_validation_session_count
+    from scaler.evaluation_sessions evaluation
+    where evaluation.purpose = 'validation'
+      and evaluation.blueprint_version_id = new.blueprint_version_id
+      and evaluation.decision_taxonomy_version_id = new.decision_taxonomy_version_id
+      and evaluation.started_at < new.started_at;
+
     if scenario_set.purpose not like '%holdout%'
       or new.scenario_set_version_id = any(policy.scenario_set_version_refs)
+      or threshold_frozen_at is null
+      or threshold_frozen_at >= new.started_at
+      or prior_calibration_session_count <> 2
+      or prior_validation_session_count <> 0
       or not exists (
         select 1 from scaler.holdout_integrity_attestations attestation
         where attestation.holdout_scenario_set_version_id = new.scenario_set_version_id
@@ -176,14 +201,14 @@ begin
       or holdout_completed_at is null
       or new.started_at < unsealed_at
       or new.completed_at > holdout_completed_at then
-      raise exception 'validation EvaluationSession requires an attested unseen disjoint holdout after unsealing';
+      raise exception 'validation EvaluationSession must be the third blinded session after threshold freezing on an attested unseen disjoint holdout';
     end if;
   end if;
 
   select count(distinct required_role) into required_actor_count
   from (
     select case
-      when actor.actor_kind = 'human' and actor.actor_role in ('ceo', 'cto', 'owner')
+      when actor.actor_kind = 'human' and actor.actor_role in ('ceo', 'cto', 'security_lead')
         then actor.actor_role
       when actor.actor_kind = 'agent' and actor.human_sponsor_actor_id is not null
         then 'authorized_agent'
@@ -193,8 +218,8 @@ begin
   ) participant_roles
   where required_role is not null;
   if required_actor_count <> 4
-    or not policy.participant_roles @> array['ceo', 'cto', 'owner', 'authorized_agent']::text[] then
-    raise exception 'EvaluationSession requires the four required actors: CEO, CTO, owner, and authorized agent';
+    or not policy.participant_roles @> array['ceo', 'cto', 'security_lead', 'authorized_agent']::text[] then
+    raise exception 'EvaluationSession requires the four required actors: CEO, CTO, security lead, and authorized agent';
   end if;
   return new;
 end;

@@ -5,7 +5,7 @@ begin;
 insert into scaler.actors (actor_id, actor_kind, display_name, actor_role, human_sponsor_actor_id) values
   ('00000000-0000-0000-0000-000000000001', 'human', 'Vernier CEO', 'ceo', null),
   ('00000000-0000-0000-0000-000000000002', 'human', 'Vernier CTO', 'cto', null),
-  ('00000000-0000-0000-0000-000000000003', 'human', 'Knowledge Owner', 'owner', null),
+  ('00000000-0000-0000-0000-000000000003', 'human', 'Vernier Security Lead', 'security_lead', null),
   ('00000000-0000-0000-0000-000000000010', 'agent', 'AC01 Extractor', 'extraction_agent', '00000000-0000-0000-0000-000000000003');
 
 insert into scaler.governance_transitions values
@@ -81,7 +81,14 @@ create temporary table ac01_corpus_manifest (
   source_system text not null,
   human_source_actor_id uuid,
   sharing_scope text,
-  payload text not null
+  payload text not null,
+  expected_candidate_count integer not null default 1,
+  expected_span_count integer not null default 1,
+  expected_content_hash text generated always as (
+    encode(extensions.digest(convert_to(payload, 'UTF8'), 'sha256'), 'hex')
+  ) stored,
+  expected_ingestion_status scaler.run_status not null default 'succeeded',
+  expected_extraction_status scaler.run_status not null default 'succeeded'
 ) on commit drop;
 
 insert into ac01_corpus_manifest values
@@ -138,7 +145,20 @@ begin
       'version', 'ac01-corpus-v1',
       'case_refs', to_jsonb(case_refs),
       'category_count_map', category_counts,
-      'expected_outcome_schema_version', 'ac01-outcome-v1'
+      'expected_outcome_schema_version', 'ac01-outcome-v1',
+      'cases', (
+        select jsonb_agg(jsonb_build_object(
+          'fixture_case_id', format('90000000-0000-0000-0000-%s', lpad(corpus.ordinal::text, 12, '0')),
+          'stable_key', corpus.stable_key,
+          'category', corpus.category,
+          'expected_candidate_count', corpus.expected_candidate_count,
+          'expected_span_count', corpus.expected_span_count,
+          'expected_content_hash', corpus.expected_content_hash,
+          'expected_ingestion_status', corpus.expected_ingestion_status,
+          'expected_extraction_status', corpus.expected_extraction_status
+        ) order by corpus.ordinal)
+        from ac01_corpus_manifest corpus
+      )
     )::text,
     'UTF8'
   ), 'sha256'), 'hex') into manifest_hash;
@@ -242,24 +262,20 @@ begin
     insert into scaler.fixture_cases values (
       format('90000000-0000-0000-0000-%s', lpad(item.ordinal::text, 12, '0'))::uuid,
       'f0000000-0000-0000-0000-000000000001', item.stable_key, item.category,
-      revision_id, 1, 1, payload_hash, 'succeeded', 'succeeded'
+      revision_id, item.expected_candidate_count, item.expected_span_count,
+      item.expected_content_hash, item.expected_ingestion_status, item.expected_extraction_status
     );
   end loop;
 
-  insert into scaler.graph_versions (
-    graph_version_id, parent_graph_version_id, created_at, created_by_actor_id,
-    trigger_type, schema_version, policy_version_refs, ledger_state_hash
-  )
-  select
+  perform scaler.materialize_graph_version(
     'a0000000-0000-0000-0000-000000000002',
     'a0000000-0000-0000-0000-000000000001',
     '2026-07-25T00:05:00Z',
     '00000000-0000-0000-0000-000000000003',
     'ac01_fixture_ingestion',
     'ac01-ledger-v1',
-    '{}',
-    encode(extensions.digest(convert_to(string_agg(sr.source_revision_id::text || ':' || sr.content_hash, ',' order by sr.source_revision_id), 'UTF8'), 'sha256'), 'hex')
-  from scaler.source_revisions sr;
+    '{}'
+  );
 
   insert into scaler.fixture_executions (
     fixture_execution_id, fixture_manifest_id, graph_version_id, executed_at,

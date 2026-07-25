@@ -9,8 +9,10 @@ python3 "${repo_root}/scripts/check_ac03_governed_versions_contract.py"
 sql_files=(
   "${repo_root}/supabase/migrations/202607250001_ac01_knowledge_ledger.sql"
   "${repo_root}/supabase/migrations/202607250006_ac03_governed_evaluation_versions.sql"
+  "${repo_root}/supabase/migrations/202607250007_ac03_scenario_set_versions.sql"
   "${repo_root}/supabase/seed.sql"
   "${repo_root}/supabase/seed_ac03_governed_evaluation_versions.sql"
+  "${repo_root}/supabase/seed_ac03_scenario_set_versions.sql"
   "${repo_root}/tests/ac03_governed_evaluation_versions_acceptance.sql"
 )
 
@@ -23,7 +25,7 @@ if command -v psql >/dev/null 2>&1 && [[ -n "${DATABASE_URL:-}" ]]; then
 fi
 
 if ! command -v docker >/dev/null 2>&1 || ! docker info >/dev/null 2>&1; then
-  echo "AC03 Sub-AC 2 requires DATABASE_URL plus psql, or a running Docker daemon." >&2
+  echo "AC03 Sub-AC 3.1 requires DATABASE_URL plus psql, or a running Docker daemon." >&2
   exit 2
 fi
 

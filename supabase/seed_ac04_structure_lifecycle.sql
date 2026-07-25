@@ -56,7 +56,7 @@ declare
 begin
   for structure_ordinal in 3..4 loop
     target_structure_id := format('c4000000-0000-0000-0000-%s', lpad(structure_ordinal::text, 12, '0'))::uuid;
-    for use_ordinal in 1..(case when structure_ordinal = 3 then 5 else 10 end) loop
+    for use_ordinal in 1..(case when structure_ordinal = 3 then 4 else 10 end) loop
       insert into scaler.structure_qualified_uses (
         structure_qualified_use_id, structure_id, workflow_key, human_actor_id,
         execution_environment, completed_at, result_artifact_ref
@@ -93,6 +93,24 @@ begin
   end loop;
 end;
 $$;
+
+select scaler.apply_structure_lifecycle_transition(
+  'c4000000-0000-0000-0000-000000000003', 'candidate',
+  '00000000-0000-0000-0000-000000000003', '2026-06-15T00:00:00Z',
+  'c4300000-0000-0000-0000-000000000001',
+  'Attempt candidate at 14 elapsed days with only 4 qualified uses.', null
+);
+
+insert into scaler.structure_qualified_uses (
+  structure_qualified_use_id, structure_id, workflow_key, human_actor_id,
+  execution_environment, completed_at, result_artifact_ref
+) values (
+  'c4100000-0000-0000-0000-000000000305',
+  'c4000000-0000-0000-0000-000000000003',
+  'judgment-query', '00000000-0000-0000-0000-000000000002',
+  'production', '2026-06-02T05:00:00Z',
+  'artifact://ac04/structure/3/use/5'
+);
 
 select scaler.apply_structure_lifecycle_transition(
   structure_id, 'candidate', '00000000-0000-0000-0000-000000000003',

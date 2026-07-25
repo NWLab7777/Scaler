@@ -29,6 +29,7 @@ def main() -> int:
         "create table scaler.judgment_records",
         "check (cardinality(participant_actor_ids) = 4)",
         "AC03 validation requires exactly two blinded sessions using distinct valid ScenarioSetVersions",
+        "EvaluationSession requires the four required actors: CEO, CTO, security lead, and authorized agent",
         "EvaluationSession requires four clean sessions and exactly 96 independent judgments",
         "EvaluationSession is missing an independent judgment for a required actor and scenario",
         "JudgmentRecord cited_source_revision_refs must all resolve",
@@ -51,6 +52,7 @@ def main() -> int:
     for token in (
         "expected exactly two completed blinded calibration sessions",
         "each session must contain exactly 96 independent judgments from four required actors",
+        "each EvaluationSession requires CEO, CTO, security lead, and one authorized agent",
         "all 192 judgments require complete structured fields and valid source citations",
         "an unblinded EvaluationSession was accepted",
         "a JudgmentRecord with an incomplete structured rationale was accepted",

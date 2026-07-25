@@ -77,6 +77,12 @@ begin
     raise exception 'U07 resolution must be recorded in a successor EvaluationPolicyVersion';
   end if;
 
+  if new.version_number > 1
+    and predecessor.u07_threshold_calculation_registration_id is null
+    and new.u07_threshold_calculation_registration_id is null then
+    raise exception 'first successor EvaluationPolicyVersion requires completed U07 resolution';
+  end if;
+
   if new.version_number > 1 and (
     new.blueprint_alignment_threshold <> predecessor.blueprint_alignment_threshold
     or new.critical_blueprint_alignment_threshold <> predecessor.critical_blueprint_alignment_threshold
@@ -117,6 +123,7 @@ begin
       or new.u07_resolution_metadata ->> 'calculation_result_hash' is distinct from calculation.result_hash
       or new.u07_resolution_metadata ->> 'judgment_set_hash' is distinct from registration.judgment_set_hash
       or (new.u07_resolution_metadata ->> 'resample_seed')::bigint is distinct from registration.resample_seed
+      or registration.registered_at > new.effective_from
       or (new.u07_resolution_metadata ->> 'observed_alignment_rate')::numeric is distinct from calculation.observed_alignment_rate
       or (new.u07_resolution_metadata ->> 'lower_confidence_bound')::numeric is distinct from calculation.lower_confidence_bound
       or (new.u07_resolution_metadata ->> 'selected_blueprint_alignment_threshold')::numeric is distinct from calculation.selected_threshold

@@ -59,8 +59,11 @@ begin
   where scenario_set_version_id = new.holdout_scenario_set_version_id;
 
   if policy.threshold_status <> 'frozen'
-    or policy.effective_from > new.frozen_at then
-    raise exception 'agreement thresholds require an effective frozen EvaluationPolicyVersion';
+    or policy.effective_from > new.frozen_at
+    or policy.u07_threshold_calculation_registration_id is null
+    or policy.u07_resolution_metadata ->> 'unknown_slot_key' is distinct from 'U07'
+    or (policy.u07_resolution_metadata ->> 'resolved_at')::timestamptz > new.frozen_at then
+    raise exception 'agreement thresholds require an effective U07-resolved frozen EvaluationPolicyVersion';
   end if;
   if holdout.blueprint_version_id <> policy.blueprint_version_id
     or holdout.decision_taxonomy_version_id <> policy.decision_taxonomy_version_id
@@ -105,6 +108,7 @@ declare
   expected_hash text;
   previous_event scaler.holdout_lifecycle_events%rowtype;
   threshold_freeze scaler.agreement_threshold_freezes%rowtype;
+  threshold_policy scaler.evaluation_policy_versions%rowtype;
   holdout scaler.scenario_set_versions%rowtype;
 begin
   if not exists (
@@ -144,9 +148,15 @@ begin
 
     select * into strict threshold_freeze from scaler.agreement_threshold_freezes
     where agreement_threshold_freeze_id = new.agreement_threshold_freeze_id;
+    select * into strict threshold_policy from scaler.evaluation_policy_versions
+    where evaluation_policy_version_id = threshold_freeze.evaluation_policy_version_id;
     if threshold_freeze.holdout_scenario_set_version_id
          <> new.holdout_scenario_set_version_id
       or threshold_freeze.frozen_at > new.occurred_at
+      or threshold_policy.u07_threshold_calculation_registration_id is null
+      or threshold_policy.u07_resolution_metadata ->> 'unknown_slot_key' is distinct from 'U07'
+      or (threshold_policy.u07_resolution_metadata ->> 'resolved_at')::timestamptz
+           > threshold_freeze.frozen_at
       or (new.to_state = 'unsealed' and new.occurred_at < holdout.sealed_until)
       or (new.from_state = 'unsealed'
         and previous_event.agreement_threshold_freeze_id

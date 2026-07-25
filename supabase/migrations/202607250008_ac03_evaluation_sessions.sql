@@ -88,7 +88,7 @@ begin
   select count(distinct required_role) into required_actor_count
   from (
     select case
-      when actor.actor_kind = 'human' and actor.actor_role in ('ceo', 'cto', 'owner')
+      when actor.actor_kind = 'human' and actor.actor_role in ('ceo', 'cto', 'security_lead')
         then actor.actor_role
       when actor.actor_kind = 'agent' and actor.human_sponsor_actor_id is not null
         then 'authorized_agent'
@@ -98,8 +98,8 @@ begin
   ) participant_roles
   where required_role is not null;
   if required_actor_count <> 4
-    or not policy.participant_roles @> array['ceo', 'cto', 'owner', 'authorized_agent']::text[] then
-    raise exception 'EvaluationSession requires the four required actors: CEO, CTO, owner, and authorized agent';
+    or not policy.participant_roles @> array['ceo', 'cto', 'security_lead', 'authorized_agent']::text[] then
+    raise exception 'EvaluationSession requires the four required actors: CEO, CTO, security lead, and authorized agent';
   end if;
   return new;
 end;

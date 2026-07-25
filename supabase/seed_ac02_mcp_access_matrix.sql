@@ -74,6 +74,14 @@ select
     end,
     'expected_returned_row_count', case
       when grant_state.value = 'active' and not (capability.value = 'approve' and actor.kind = 'agent') then 1 else 0
+    end,
+    'expected_reason_codes', case
+      when grant_state.value = 'active' and capability.value = 'approve' and actor.kind = 'agent'
+        then array['agent_approve_prohibited']
+      when grant_state.value = 'active' then array['active_capability_grant']
+      when grant_state.value = 'expired' then array['grant_expired']
+      when grant_state.value = 'future' then array['grant_not_yet_valid']
+      else array['grant_revoked']
     end
   )::text, 'UTF8'), 'sha256'), 'hex')
 from (values

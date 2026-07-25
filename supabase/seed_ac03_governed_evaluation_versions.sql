@@ -127,7 +127,7 @@ with selection_rule as (
   select
     'e3000000-0000-0000-0000-000000000021'::uuid as threshold_selection_rule_version_id,
     'threshold_selection_rule_v1'::text as version,
-    '{"blueprint_alignment":{"minimum":0.900,"maximum":1.000},"critical_blueprint_alignment":{"minimum":1.000,"maximum":1.000},"relation":"blueprint_lte_critical"}'::jsonb as policy_range,
+    '{"blueprint_alignment":{"minimum":0.900,"maximum":1.000},"critical_blueprint_alignment":{"minimum":1.000,"maximum":1.000},"raw_agreement":{"minimum":0.800,"maximum":0.950},"fleiss_kappa":{"minimum":0.600,"maximum":0.850},"relation":"blueprint_lte_critical"}'::jsonb as policy_range,
     '{"statistic":"exact_structured_pair_alignment","resample_unit":"judgment","resample_count":10000,"confidence_level":0.95,"lower_quantile":0.05,"resample_algorithm":"sha256_counter_v1","rounding":"floor_0.001"}'::jsonb as calculation_method,
     2::integer as calibration_session_count,
     true as requires_disjoint_sealed_holdout,
@@ -159,7 +159,7 @@ with policy as (
     ]::uuid[] as scenario_set_version_refs,
     'b3000000-0000-0000-0000-000000000001'::uuid as blueprint_version_id,
     'd3000000-0000-0000-0000-000000000001'::uuid as decision_taxonomy_version_id,
-    array['ceo', 'cto', 'owner', 'authorized_agent']::text[] as participant_roles,
+    array['ceo', 'cto', 'security_lead', 'authorized_agent']::text[] as participant_roles,
     '{"agreement":{"formula":"fleiss_kappa_v1"},"blueprint_alignment":{"match":"exact_structured_pair"}}'::jsonb as metrics,
     'e3000000-0000-0000-0000-000000000021'::uuid as threshold_selection_rule_version_id,
     0.900::numeric(4,3) as blueprint_alignment_threshold,

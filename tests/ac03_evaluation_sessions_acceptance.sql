@@ -37,6 +37,27 @@ begin
   ) complete_clean_sets;
   if actual <> 2 then raise exception 'each EvaluationSession requires four distinct evaluator clean sessions'; end if;
 
+  select count(*) into actual from (
+    select evaluation.evaluation_session_id
+    from scaler.evaluation_sessions evaluation
+    cross join lateral unnest(evaluation.participant_actor_ids) participant(actor_id)
+    join scaler.actors actor using (actor_id)
+    group by evaluation.evaluation_session_id
+    having array_agg(
+      case
+        when actor.actor_kind = 'agent' and actor.human_sponsor_actor_id is not null
+          then 'authorized_agent'
+        else actor.actor_role
+      end
+      order by case
+        when actor.actor_kind = 'agent' and actor.human_sponsor_actor_id is not null
+          then 'authorized_agent'
+        else actor.actor_role
+      end
+    ) = array['authorized_agent', 'ceo', 'cto', 'security_lead']::text[]
+  ) required_role_sets;
+  if actual <> 2 then raise exception 'each EvaluationSession requires CEO, CTO, security lead, and one authorized agent'; end if;
+
   select count(*) into actual from scaler.judgment_records;
   if actual <> 192 then raise exception 'expected 192 total independent judgments, got %', actual; end if;
 

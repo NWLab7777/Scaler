@@ -1,5 +1,23 @@
 create type scaler.evaluation_metric_name as enum ('raw_agreement', 'fleiss_kappa');
 
+create function scaler.derive_evaluation_metric_outcome(
+  metric_name scaler.evaluation_metric_name,
+  measured_value numeric,
+  expected_agreement numeric,
+  evaluated_threshold numeric
+) returns scaler.operation_outcome
+language sql
+immutable
+strict
+set search_path = ''
+as $$
+  select case
+    when metric_name = 'fleiss_kappa' and expected_agreement = 1 then 'HOLD'
+    when measured_value >= evaluated_threshold then 'PASS'
+    else 'HOLD'
+  end::scaler.operation_outcome
+$$;
+
 create table scaler.evaluation_metric_results (
   evaluation_metric_result_id uuid primary key,
   evaluation_session_id uuid not null
@@ -152,11 +170,9 @@ begin
   actual_expected := round(actual_expected, 6);
   actual_measured := round(actual_measured, 6);
 
-  required_outcome := case
-    when new.metric_name = 'fleiss_kappa' and expected_is_degenerate then 'HOLD'
-    when actual_measured >= required_threshold then 'PASS'
-    else 'HOLD'
-  end;
+  required_outcome := scaler.derive_evaluation_metric_outcome(
+    new.metric_name, actual_measured, actual_expected, required_threshold
+  );
 
   if new.category_order <> taxonomy.decision_classes
     or new.scenario_count <> actual_scenario_count

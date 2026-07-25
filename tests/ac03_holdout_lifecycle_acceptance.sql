@@ -83,6 +83,47 @@ $$;
 do $$
 declare
   rejected boolean := false;
+begin
+  insert into scaler.governance_transitions values (
+    'e3700000-0000-0000-0000-000000000082',
+    'AgreementThresholdFreeze:e3700000-0000-0000-0000-000000000081',
+    'candidate', 'approved',
+    '00000000-0000-0000-0000-000000000003',
+    '00000000-0000-0000-0000-000000000003',
+    'e3500000-0000-0000-0000-000000000010',
+    '2026-07-25T08:03:00Z', '2026-07-25T08:04:00Z',
+    'Negative fixture must not let unresolved U07 authorize holdout use.', 'PASS'
+  );
+  insert into scaler.approval_votes values
+    ('e3700000-0000-0000-0000-000000000083', 'e3700000-0000-0000-0000-000000000082',
+     '00000000-0000-0000-0000-000000000001', 'ceo', 'approve', array['ceo'],
+     '2026-07-25T08:03:20Z', 'CEO negative unresolved-U07 fixture.'),
+    ('e3700000-0000-0000-0000-000000000084', 'e3700000-0000-0000-0000-000000000082',
+     '00000000-0000-0000-0000-000000000002', 'cto', 'approve', array['cto'],
+     '2026-07-25T08:03:30Z', 'CTO negative unresolved-U07 fixture.');
+  begin
+    insert into scaler.agreement_threshold_freezes (
+      agreement_threshold_freeze_id, evaluation_policy_version_id,
+      holdout_scenario_set_version_id, raw_agreement_threshold,
+      fleiss_kappa_threshold, approved_transition_id, frozen_at, content_hash
+    ) values (
+      'e3700000-0000-0000-0000-000000000091',
+      'e3000000-0000-0000-0000-000000000001',
+      'e3600000-0000-0000-0000-000000000001',
+      0.800, 0.600, 'e3700000-0000-0000-0000-000000000082',
+      '2026-07-25T08:05:30Z', repeat('6', 64)
+    );
+  exception when others then
+    if sqlerrm not like '%effective U07-resolved frozen EvaluationPolicyVersion%' then raise; end if;
+    rejected := true;
+  end;
+  if not rejected then raise exception 'unresolved U07 policy authorized holdout threshold freezing'; end if;
+end;
+$$;
+
+do $$
+declare
+  rejected boolean := false;
   attempted scaler.holdout_lifecycle_events%rowtype;
 begin
   select * into strict attempted from scaler.holdout_lifecycle_events where to_state = 'unsealed';

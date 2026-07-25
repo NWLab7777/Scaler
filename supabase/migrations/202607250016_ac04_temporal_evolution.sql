@@ -327,12 +327,12 @@ with requested as (
   where alias.asserted_at <= requested.created_at
   order by alias.alias_text, alias.entity_ref
 ), resolution_history as (
-  select decision.operation, decision.input_entity_refs, decision.output_entity_refs
+  select decision.resolution_decision_id, version.created_at as decision_graph_created_at,
+    decision.operation, decision.input_entity_refs, decision.output_entity_refs
   from scaler.merge_split_decisions decision
   join scaler.graph_versions version on version.graph_version_id = decision.graph_version_id
   cross join requested
   where version.created_at <= requested.created_at
-  order by version.created_at, decision.resolution_decision_id
 )
 select jsonb_build_object(
   'graph_version_id', requested.graph_version_id,
@@ -342,7 +342,17 @@ select jsonb_build_object(
   'selection_history', coalesce((select jsonb_agg(to_jsonb(selection_history) order by decided_at) from selection_history), '[]'::jsonb),
   'identity_map', coalesce((select jsonb_agg(to_jsonb(identity_map) order by entity_ref) from identity_map), '[]'::jsonb),
   'aliases', coalesce((select jsonb_agg(to_jsonb(aliases) order by alias_text) from aliases), '[]'::jsonb),
-  'resolution_history', coalesce((select jsonb_agg(to_jsonb(resolution_history)) from resolution_history), '[]'::jsonb)
+  'resolution_history', coalesce((
+    select jsonb_agg(
+      jsonb_build_object(
+        'operation', operation,
+        'input_entity_refs', input_entity_refs,
+        'output_entity_refs', output_entity_refs
+      )
+      order by decision_graph_created_at, resolution_decision_id
+    )
+    from resolution_history
+  ), '[]'::jsonb)
 )
 from requested;
 $$;

@@ -59,14 +59,22 @@ begin
 
   select * into strict validation from scaler.evaluation_sessions
   where purpose = 'validation';
-  if validation.scenario_set_version_id <> attestation.holdout_scenario_set_version_id
+  if (select count(*) from scaler.evaluation_sessions) <> 3
+    or (select count(*) from scaler.evaluation_sessions prior
+        where prior.purpose = 'calibration'
+          and prior.completed_at < validation.started_at) <> 2
+    or validation.scenario_set_version_id <> attestation.holdout_scenario_set_version_id
+    or validation.started_at <= (
+      select frozen_at from scaler.agreement_threshold_freezes
+      where holdout_scenario_set_version_id = validation.scenario_set_version_id
+    )
     or validation.started_at < unsealed_at
     or validation.completed_at > (
       select occurred_at from scaler.holdout_lifecycle_events
       where holdout_scenario_set_version_id = attestation.holdout_scenario_set_version_id
         and to_state = 'completed'
     ) then
-    raise exception 'holdout validation was not bounded by authorized unsealing and completion';
+    raise exception 'holdout validation was not the third blinded session after threshold freezing and authorized unsealing';
   end if;
 
   select count(*) into actual from scaler.clean_sessions
@@ -113,10 +121,31 @@ begin
   begin
     insert into scaler.evaluation_sessions select attempted.*;
   exception when others then
-    if sqlerrm not like '%requires an attested unseen disjoint holdout after unsealing%' then raise; end if;
+    if sqlerrm not like '%must be the third blinded session after threshold freezing%' then raise; end if;
     rejected := true;
   end;
   if not rejected then raise exception 'a development or calibration set was accepted as holdout validation'; end if;
+end;
+$$;
+
+do $$
+declare
+  rejected boolean := false;
+  attempted scaler.evaluation_sessions%rowtype;
+begin
+  select * into strict attempted from scaler.evaluation_sessions where purpose = 'validation';
+  attempted.evaluation_session_id := 'e3800000-0000-0000-0000-000000000093';
+  attempted.started_at := '2026-07-25T08:04:30Z';
+  attempted.completed_at := '2026-08-25T08:58:00Z';
+  attempted.result_artifact_id := 'f3800000-0000-0000-0000-000000000004';
+  attempted.result_manifest_hash := repeat('7', 64);
+  begin
+    insert into scaler.evaluation_sessions select attempted.*;
+  exception when others then
+    if sqlerrm not like '%must be the third blinded session after threshold freezing%' then raise; end if;
+    rejected := true;
+  end;
+  if not rejected then raise exception 'validation EvaluationSession started before threshold freezing'; end if;
 end;
 $$;
 
@@ -159,6 +188,7 @@ select
   'PASS' as ac03_sub_ac_3_4_2,
   attestation.scenario_count,
   attestation.overlap_count,
+  (select count(*) from scaler.evaluation_sessions) as blinded_session_count,
   (select count(*) from scaler.judgment_records judgment
    join scaler.evaluation_sessions evaluation using (evaluation_session_id)
    where evaluation.purpose = 'validation') as independent_judgment_count

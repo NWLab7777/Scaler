@@ -163,6 +163,65 @@ begin
   end;
   if not rejected then raise exception 'joint approval accepted U07 metadata that mismatched the calculation'; end if;
 
+  rejected := false;
+  begin
+    insert into scaler.evaluation_policy_versions (
+      evaluation_policy_version_id, version_number, predecessor_evaluation_policy_version_id,
+      scenario_set_version_refs, blueprint_version_id, decision_taxonomy_version_id,
+      participant_roles, metrics, threshold_selection_rule_version_id,
+      blueprint_alignment_threshold, critical_blueprint_alignment_threshold, threshold_status,
+      approved_transition_id, effective_from, content_hash
+    ) values (
+      'e3500000-0000-0000-0000-000000000021', 2,
+      'e3000000-0000-0000-0000-000000000001', successor.scenario_set_version_refs,
+      successor.blueprint_version_id, successor.decision_taxonomy_version_id,
+      successor.participant_roles, successor.metrics, successor.threshold_selection_rule_version_id,
+      0.900, 1.000, 'frozen', 'e3500000-0000-0000-0000-000000000022',
+      '2026-07-25T06:46:30Z', repeat('0', 64)
+    );
+  exception when others then
+    if sqlerrm not like '%first successor EvaluationPolicyVersion requires completed U07 resolution%' then raise; end if;
+    rejected := true;
+  end;
+  if not rejected then raise exception 'unresolved first successor EvaluationPolicyVersion was accepted'; end if;
+
+  insert into scaler.governance_transitions values (
+    'e3500000-0000-0000-0000-000000000032',
+    'EvaluationPolicyVersion:e3500000-0000-0000-0000-000000000031',
+    'candidate', 'approved',
+    '00000000-0000-0000-0000-000000000003',
+    '00000000-0000-0000-0000-000000000003',
+    'e3500000-0000-0000-0000-000000000010',
+    '2026-07-25T06:38:00Z', '2026-07-25T06:39:00Z',
+    'Negative fixture attempting resolution before calculation registration.', 'PASS'
+  );
+  insert into scaler.approval_votes values
+    ('e3500000-0000-0000-0000-000000000033', 'e3500000-0000-0000-0000-000000000032',
+     '00000000-0000-0000-0000-000000000001', 'ceo', 'approve', array['ceo'],
+     '2026-07-25T06:38:30Z', 'CEO negative ordering fixture.'),
+    ('e3500000-0000-0000-0000-000000000034', 'e3500000-0000-0000-0000-000000000032',
+     '00000000-0000-0000-0000-000000000002', 'cto', 'approve', array['cto'],
+     '2026-07-25T06:38:35Z', 'CTO negative ordering fixture.');
+  rejected := false;
+  begin
+    perform scaler.resolve_u07_threshold(
+      'e3500000-0000-0000-0000-000000000031',
+      'e3000000-0000-0000-0000-000000000001',
+      'e3400000-0000-0000-0000-000000000001',
+      'e3500000-0000-0000-0000-000000000032',
+      '2026-07-25T06:39:30Z',
+      'This must not resolve before the calculation registration exists.'
+    );
+  exception when others then
+    if sqlerrm not like '%U07 resolution metadata does not match%' then raise; end if;
+    rejected := true;
+  end;
+  if not rejected then raise exception 'U07 policy was created before calculation registration'; end if;
+  if exists (
+    select 1 from scaler.evaluation_policy_versions
+    where evaluation_policy_version_id = 'e3500000-0000-0000-0000-000000000031'
+  ) then raise exception 'premature U07 resolution changed authoritative policy state'; end if;
+
   begin
     update scaler.evaluation_policy_versions
     set u07_resolution_metadata = u07_resolution_metadata || '{"resolution_rationale":"rewritten"}'::jsonb

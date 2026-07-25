@@ -8,6 +8,7 @@ declare
   early_transition_id uuid;
   official_transition_before uuid;
   direct_update_blocked boolean := false;
+  rejected_timestamp_preserved boolean := false;
 begin
   select array_agg(enumlabel::scaler.structure_lifecycle_state order by enumsortorder)
     into lifecycle_states
@@ -28,12 +29,19 @@ begin
   end if;
 
   if exists (
-    select 1 from scaler.structure_lifecycle_fixture_cases fixture
+    select 1
+    from (values
+      ('c4000000-0000-0000-0000-000000000001'::uuid, null::timestamptz),
+      ('c4000000-0000-0000-0000-000000000002'::uuid, '2026-06-01T00:00:00Z'::timestamptz),
+      ('c4000000-0000-0000-0000-000000000003'::uuid, '2026-06-01T00:00:00Z'::timestamptz),
+      ('c4000000-0000-0000-0000-000000000004'::uuid, '2026-06-01T00:00:00Z'::timestamptz),
+      ('c4000000-0000-0000-0000-000000000005'::uuid, null::timestamptz),
+      ('c4000000-0000-0000-0000-000000000006'::uuid, '2026-06-01T00:00:00Z'::timestamptz)
+    ) expected(structure_id, experimental_started_at)
     join scaler.structure_definitions structure using (structure_id)
-    where (structure.lifecycle_state = 'draft' and structure.experimental_started_at is not null)
-       or (structure.lifecycle_state in ('experimental', 'candidate', 'official') and structure.experimental_started_at is null)
+    where structure.experimental_started_at is distinct from expected.experimental_started_at
   ) then
-    raise exception 'draft/experimental promotion timestamp contract is violated';
+    raise exception 'one or more six-state fixtures violates its exact experimental_started_at expectation';
   end if;
 
   if (select experimental_started_at from scaler.structure_definitions where structure_id = 'c4000000-0000-0000-0000-000000000005') is not null then
@@ -44,6 +52,30 @@ begin
     raise exception 'deprecated structure did not preserve its prior experimental_started_at';
   end if;
 
+  begin
+    perform scaler.apply_structure_lifecycle_transition(
+      'c4000000-0000-0000-0000-000000000002', 'rejected',
+      '00000000-0000-0000-0000-000000000003', '2026-06-02T00:00:00Z',
+      'c4300000-0000-0000-0000-000000000001',
+      'Verify rejection preserves the established experimental timestamp.', null
+    );
+    if (select lifecycle_state = 'rejected'
+               and experimental_started_at = '2026-06-01T00:00:00Z'::timestamptz
+        from scaler.structure_definitions
+        where structure_id = 'c4000000-0000-0000-0000-000000000002') then
+      rejected_timestamp_preserved := true;
+    end if;
+    raise exception using errcode = 'P0002', message = 'rollback rejected timestamp probe';
+  exception when sqlstate 'P0002' then
+    null;
+  end;
+  if not rejected_timestamp_preserved
+     or (select lifecycle_state from scaler.structure_definitions where structure_id = 'c4000000-0000-0000-0000-000000000002') <> 'experimental'
+     or (select experimental_started_at from scaler.structure_definitions where structure_id = 'c4000000-0000-0000-0000-000000000002')
+        is distinct from '2026-06-01T00:00:00Z'::timestamptz then
+    raise exception 'rejected structure did not preserve its prior experimental_started_at';
+  end if;
+
   if (select qualified_use_count from scaler.structure_definitions where structure_id = 'c4000000-0000-0000-0000-000000000003') <> 5
      or not exists (
        select 1 from scaler.governance_transitions
@@ -52,6 +84,20 @@ begin
          and effective_at = '2026-06-15T00:00:00Z'
      ) then
     raise exception 'candidate gate did not anchor 14 elapsed days and 5 qualified uses to experimental_started_at';
+  end if;
+
+  if not exists (
+    select 1
+    from scaler.governance_transitions
+    where target_ref = 'StructureDefinition:c4000000-0000-0000-0000-000000000003'
+      and from_status = 'experimental'
+      and to_status = 'candidate'
+      and requested_at = '2026-06-15T00:00:00Z'
+      and effective_at is null
+      and operation_outcome = 'HOLD'
+      and rationale like '%only 4 qualified uses%[HOLD: candidate requires 5 qualified uses]%'
+  ) then
+    raise exception 'candidate promotion at 14 elapsed days did not HOLD with only 4 qualified uses';
   end if;
 
   if not exists (
