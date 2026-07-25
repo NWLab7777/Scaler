@@ -168,6 +168,203 @@ begin
 end;
 $$;
 
+do $$
+declare
+  probe_structure_id constant uuid := 'c4600000-0000-0000-0000-000000000001';
+  candidate_transition_id uuid;
+  gate_transition_id uuid;
+  official_transition_before uuid;
+  agent_use_blocked boolean := false;
+  use_ordinal integer;
+begin
+  begin
+    insert into scaler.structure_qualified_uses (
+      structure_qualified_use_id, structure_id, workflow_key, human_actor_id,
+      execution_environment, completed_at, result_artifact_ref
+    ) values (
+      'c4610000-0000-0000-0000-000000000099',
+      'c4000000-0000-0000-0000-000000000003', 'agent-evidence-probe',
+      '00000000-0000-0000-0000-000000000010', 'production',
+      '2026-06-20T00:00:00Z', 'artifact://ac04/structure/agent-evidence-probe'
+    );
+  exception when check_violation then
+    agent_use_blocked := true;
+  end;
+  if not agent_use_blocked then
+    raise exception 'agent identity was accepted as a human qualified use';
+  end if;
+
+  begin
+    insert into scaler.structure_definitions (
+      structure_id, name, version, schema_contract, owner_actor_id, created_at
+    ) values (
+      probe_structure_id, 'AC04 official gate matrix probe', 1,
+      '{"type":"object","additionalProperties":false}',
+      '00000000-0000-0000-0000-000000000003', '2026-06-01T00:00:00Z'
+    );
+
+    perform scaler.apply_structure_lifecycle_transition(
+      probe_structure_id, 'experimental',
+      '00000000-0000-0000-0000-000000000003', '2026-06-01T00:00:00Z',
+      'c4300000-0000-0000-0000-000000000001', 'Begin official gate matrix probe.', null
+    );
+
+    for use_ordinal in 1..5 loop
+      insert into scaler.structure_qualified_uses (
+        structure_qualified_use_id, structure_id, workflow_key, human_actor_id,
+        execution_environment, completed_at, result_artifact_ref
+      ) values (
+        format('c4610000-0000-0000-0000-%s', lpad(use_ordinal::text, 12, '0'))::uuid,
+        probe_structure_id, 'workflow-one',
+        '00000000-0000-0000-0000-000000000001', 'production',
+        '2026-06-02T00:00:00Z'::timestamptz + use_ordinal * interval '1 hour',
+        format('artifact://ac04/structure/gate-matrix/use/%s', use_ordinal)
+      );
+    end loop;
+
+    candidate_transition_id := scaler.apply_structure_lifecycle_transition(
+      probe_structure_id, 'candidate',
+      '00000000-0000-0000-0000-000000000003', '2026-06-15T00:00:00Z',
+      'c4300000-0000-0000-0000-000000000001', 'Establish candidate for official gate matrix.', null
+    );
+
+    gate_transition_id := scaler.apply_structure_lifecycle_transition(
+      probe_structure_id, 'official',
+      '00000000-0000-0000-0000-000000000003', '2026-07-01T00:00:00Z',
+      'c4300000-0000-0000-0000-000000000001', 'Probe ten-use gate.',
+      'c4200000-0000-0000-0000-000000000001'
+    );
+    if (select lifecycle_state from scaler.structure_definitions where structure_id = probe_structure_id) <> 'candidate'
+       or (select last_transition_id from scaler.structure_definitions where structure_id = probe_structure_id) is distinct from candidate_transition_id
+       or not exists (
+         select 1 from scaler.governance_transitions
+         where transition_id = gate_transition_id and operation_outcome = 'HOLD'
+           and effective_at is null and rationale like '%official requires 10 qualified uses%'
+       ) then
+      raise exception 'official gate matrix did not HOLD on 10 qualified uses';
+    end if;
+
+    for use_ordinal in 6..10 loop
+      insert into scaler.structure_qualified_uses (
+        structure_qualified_use_id, structure_id, workflow_key, human_actor_id,
+        execution_environment, completed_at, result_artifact_ref
+      ) values (
+        format('c4610000-0000-0000-0000-%s', lpad(use_ordinal::text, 12, '0'))::uuid,
+        probe_structure_id, 'workflow-one',
+        '00000000-0000-0000-0000-000000000001', 'production',
+        '2026-06-03T00:00:00Z'::timestamptz + use_ordinal * interval '1 hour',
+        format('artifact://ac04/structure/gate-matrix/use/%s', use_ordinal)
+      );
+    end loop;
+
+    gate_transition_id := scaler.apply_structure_lifecycle_transition(
+      probe_structure_id, 'official',
+      '00000000-0000-0000-0000-000000000003', '2026-07-01T00:00:00Z',
+      'c4300000-0000-0000-0000-000000000001', 'Probe two-human gate.',
+      'c4200000-0000-0000-0000-000000000001'
+    );
+    if (select lifecycle_state from scaler.structure_definitions where structure_id = probe_structure_id) <> 'candidate'
+       or (select last_transition_id from scaler.structure_definitions where structure_id = probe_structure_id) is distinct from candidate_transition_id
+       or not exists (
+         select 1 from scaler.governance_transitions
+         where transition_id = gate_transition_id and operation_outcome = 'HOLD'
+           and effective_at is null and rationale like '%official requires 2 distinct humans%'
+       ) then
+      raise exception 'official gate matrix did not HOLD on 2 distinct humans';
+    end if;
+
+    insert into scaler.structure_qualified_uses (
+      structure_qualified_use_id, structure_id, workflow_key, human_actor_id,
+      execution_environment, completed_at, result_artifact_ref
+    ) values (
+      'c4610000-0000-0000-0000-000000000011', probe_structure_id,
+      'workflow-one', '00000000-0000-0000-0000-000000000002', 'production',
+      '2026-06-04T11:00:00Z', 'artifact://ac04/structure/gate-matrix/use/11'
+    );
+
+    gate_transition_id := scaler.apply_structure_lifecycle_transition(
+      probe_structure_id, 'official',
+      '00000000-0000-0000-0000-000000000003', '2026-07-01T00:00:00Z',
+      'c4300000-0000-0000-0000-000000000001', 'Probe two-workflow gate.',
+      'c4200000-0000-0000-0000-000000000001'
+    );
+    if (select lifecycle_state from scaler.structure_definitions where structure_id = probe_structure_id) <> 'candidate'
+       or (select last_transition_id from scaler.structure_definitions where structure_id = probe_structure_id) is distinct from candidate_transition_id
+       or not exists (
+         select 1 from scaler.governance_transitions
+         where transition_id = gate_transition_id and operation_outcome = 'HOLD'
+           and effective_at is null and rationale like '%official requires 2 distinct workflows%'
+       ) then
+      raise exception 'official gate matrix did not HOLD on 2 distinct workflows';
+    end if;
+
+    insert into scaler.structure_qualified_uses (
+      structure_qualified_use_id, structure_id, workflow_key, human_actor_id,
+      execution_environment, completed_at, result_artifact_ref
+    ) values (
+      'c4610000-0000-0000-0000-000000000012', probe_structure_id,
+      'workflow-two', '00000000-0000-0000-0000-000000000002', 'production',
+      '2026-06-04T12:00:00Z', 'artifact://ac04/structure/gate-matrix/use/12'
+    );
+
+    gate_transition_id := scaler.apply_structure_lifecycle_transition(
+      probe_structure_id, 'official',
+      '00000000-0000-0000-0000-000000000003', '2026-06-30T23:59:59Z',
+      'c4300000-0000-0000-0000-000000000001', 'Probe thirty-day gate.',
+      'c4200000-0000-0000-0000-000000000001'
+    );
+    if (select lifecycle_state from scaler.structure_definitions where structure_id = probe_structure_id) <> 'candidate'
+       or (select last_transition_id from scaler.structure_definitions where structure_id = probe_structure_id) is distinct from candidate_transition_id
+       or not exists (
+         select 1 from scaler.governance_transitions
+         where transition_id = gate_transition_id and operation_outcome = 'HOLD'
+           and effective_at is null and rationale like '%official requires 30 elapsed days%'
+       ) then
+      raise exception 'official gate matrix did not HOLD on 30 elapsed days';
+    end if;
+
+    gate_transition_id := scaler.apply_structure_lifecycle_transition(
+      probe_structure_id, 'official',
+      '00000000-0000-0000-0000-000000000003', '2026-07-01T00:00:00Z',
+      'c4300000-0000-0000-0000-000000000001', 'Probe verified rollback gate.', null
+    );
+    if (select lifecycle_state from scaler.structure_definitions where structure_id = probe_structure_id) <> 'candidate'
+       or (select last_transition_id from scaler.structure_definitions where structure_id = probe_structure_id) is distinct from candidate_transition_id
+       or not exists (
+         select 1 from scaler.governance_transitions
+         where transition_id = gate_transition_id and operation_outcome = 'HOLD'
+           and effective_at is null and rationale like '%official requires a verified rollback_proof_ref%'
+       ) then
+      raise exception 'official gate matrix did not HOLD on verified rollback proof';
+    end if;
+
+    raise exception using errcode = 'P0002', message = 'rollback isolated official gate matrix probe';
+  exception when sqlstate 'P0002' then
+    null;
+  end;
+
+  select last_transition_id into official_transition_before
+  from scaler.structure_definitions
+  where structure_id = 'c4000000-0000-0000-0000-000000000004';
+
+  gate_transition_id := scaler.apply_structure_lifecycle_transition(
+    'c4000000-0000-0000-0000-000000000004', 'candidate',
+    '00000000-0000-0000-0000-000000000003', '2026-07-02T00:00:00Z',
+    'c4300000-0000-0000-0000-000000000001',
+    'Attempt a governed transition away from official through a forbidden edge.', null
+  );
+  if (select lifecycle_state from scaler.structure_definitions where structure_id = 'c4000000-0000-0000-0000-000000000004') <> 'official'
+     or (select last_transition_id from scaler.structure_definitions where structure_id = 'c4000000-0000-0000-0000-000000000004') is distinct from official_transition_before
+     or not exists (
+       select 1 from scaler.governance_transitions
+       where transition_id = gate_transition_id and operation_outcome = 'HOLD'
+         and effective_at is null and rationale like '%structure_lifecycle_transition_table%'
+     ) then
+    raise exception 'failed governed transition did not preserve prior official state';
+  end if;
+end;
+$$;
+
 select
   count(*) as lifecycle_fixtures,
   count(distinct expected_state) as covered_states,

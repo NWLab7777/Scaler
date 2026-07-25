@@ -11,8 +11,14 @@ begin
   select * into strict freeze from scaler.agreement_threshold_freezes
   where agreement_threshold_freeze_id = 'e3700000-0000-0000-0000-000000000001';
 
-  if freeze.raw_agreement_threshold <> 0.800
-    or freeze.fleiss_kappa_threshold <> 0.600
+  if freeze.raw_agreement_threshold <> (
+      select agreement_threshold from scaler.evaluation_policy_versions
+      where evaluation_policy_version_id = freeze.evaluation_policy_version_id
+    )
+    or freeze.fleiss_kappa_threshold <> (
+      select fleiss_kappa_threshold from scaler.evaluation_policy_versions
+      where evaluation_policy_version_id = freeze.evaluation_policy_version_id
+    )
     or freeze.frozen_at >= (
       select occurred_at from scaler.holdout_lifecycle_events where to_state = 'unsealed'
     ) then

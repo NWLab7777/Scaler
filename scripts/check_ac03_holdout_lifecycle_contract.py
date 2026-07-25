@@ -45,8 +45,9 @@ def main() -> int:
     for token in (
         "'AC03 sealed validation holdout'::text as purpose",
         "insert into scaler.agreement_threshold_freezes",
-        "0.800::numeric(4,3) as raw_agreement_threshold",
-        "0.600::numeric(4,3) as fleiss_kappa_threshold",
+        "policy.agreement_threshold as raw_agreement_threshold",
+        "policy.fleiss_kappa_threshold",
+        "e3800000-0000-0000-0000-000000000001",
         "'sealed'::scaler.holdout_lifecycle_state",
         "'unsealed'::scaler.holdout_lifecycle_state",
         "'completed'::scaler.holdout_lifecycle_state",

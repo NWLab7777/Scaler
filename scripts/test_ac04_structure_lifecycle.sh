@@ -9,6 +9,7 @@ python3 "${repo_root}/scripts/check_ac04_structure_lifecycle_contract.py"
 sql_files=(
   "${repo_root}/supabase/migrations/202607250001_ac01_knowledge_ledger.sql"
   "${repo_root}/supabase/migrations/202607250017_ac04_structure_lifecycle.sql"
+  "${repo_root}/supabase/migrations/202607250024_ac04_structure_human_use_gate.sql"
   "${repo_root}/supabase/seed.sql"
   "${repo_root}/supabase/seed_ac04_structure_lifecycle.sql"
   "${repo_root}/tests/ac04_structure_lifecycle_acceptance.sql"

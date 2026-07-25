@@ -27,7 +27,7 @@ with snapshot as (
     snapshot.total_judgment_count, snapshot.alignment_rate,
     snapshot.critical_scenario_count, snapshot.critical_scenario_aligned_count,
     snapshot.critical_alignment_rate,
-    'e3500000-0000-0000-0000-000000000001'::uuid as threshold_policy_version_id,
+    'e3800000-0000-0000-0000-000000000001'::uuid as threshold_policy_version_id,
     'PASS'::scaler.operation_outcome as operation_outcome,
     '2026-08-25T09:02:01Z'::timestamptz as computed_at
   from snapshot

@@ -127,15 +127,17 @@ insert into scaler.approval_votes values
 with threshold_freeze as (
   select
     'e3700000-0000-0000-0000-000000000001'::uuid as agreement_threshold_freeze_id,
-    'e3500000-0000-0000-0000-000000000001'::uuid as evaluation_policy_version_id,
+    'e3800000-0000-0000-0000-000000000001'::uuid as evaluation_policy_version_id,
     'e3600000-0000-0000-0000-000000000001'::uuid as holdout_scenario_set_version_id,
-    0.800::numeric(4,3) as raw_agreement_threshold,
-    0.600::numeric(4,3) as fleiss_kappa_threshold,
+    policy.agreement_threshold as raw_agreement_threshold,
+    policy.fleiss_kappa_threshold,
     'e3700000-0000-0000-0000-000000000002'::uuid as approved_transition_id,
     '2026-07-25T08:05:00Z'::timestamptz as frozen_at
+  from scaler.evaluation_policy_versions policy
+  where policy.evaluation_policy_version_id = 'e3800000-0000-0000-0000-000000000001'
 )
 insert into scaler.agreement_threshold_freezes
-select threshold_freeze.*,
+  select threshold_freeze.*,
   encode(extensions.digest(convert_to(jsonb_build_object(
     'agreement_threshold_freeze_id', agreement_threshold_freeze_id,
     'evaluation_policy_version_id', evaluation_policy_version_id,

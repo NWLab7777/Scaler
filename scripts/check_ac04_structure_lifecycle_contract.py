@@ -10,6 +10,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 MIGRATION = ROOT / "supabase/migrations/202607250017_ac04_structure_lifecycle.sql"
 SEED = ROOT / "supabase/seed_ac04_structure_lifecycle.sql"
 ACCEPTANCE = ROOT / "tests/ac04_structure_lifecycle_acceptance.sql"
+HARDENING_MIGRATION = ROOT / "supabase/migrations/202607250024_ac04_structure_human_use_gate.sql"
 
 
 def require(text: str, token: str, source: pathlib.Path) -> None:
@@ -18,12 +19,16 @@ def require(text: str, token: str, source: pathlib.Path) -> None:
 
 
 def main() -> int:
-    sources = {path: path.read_text(encoding="utf-8") for path in (MIGRATION, SEED, ACCEPTANCE)}
+    sources = {
+        path: path.read_text(encoding="utf-8")
+        for path in (MIGRATION, HARDENING_MIGRATION, SEED, ACCEPTANCE)
+    }
     for path, text in sources.items():
         if text.count("$$") % 2:
             raise AssertionError(f"{path.relative_to(ROOT)} has unbalanced dollar quotes")
 
     migration = sources[MIGRATION]
+    hardening_migration = sources[HARDENING_MIGRATION]
     seed = sources[SEED]
     acceptance = sources[ACCEPTANCE]
 
@@ -65,6 +70,15 @@ def main() -> int:
         require(migration, token, MIGRATION)
 
     for token in (
+        "create function scaler.require_human_structure_qualified_use",
+        "actor.actor_kind = 'human'",
+        "create trigger structure_qualified_uses_require_human",
+        "before insert on scaler.structure_qualified_uses",
+        "revoke all on function scaler.require_human_structure_qualified_use",
+    ):
+        require(hardening_migration, token, HARDENING_MIGRATION)
+
+    for token in (
         "'lifecycle-draft'",
         "'lifecycle-experimental'",
         "'lifecycle-candidate'",
@@ -100,6 +114,13 @@ def main() -> int:
         "rejected pre-experiment structure invented experimental_started_at",
         "rejected structure did not preserve its prior experimental_started_at",
         "deprecated structure did not preserve its prior experimental_started_at",
+        "official gate matrix did not HOLD on 30 elapsed days",
+        "official gate matrix did not HOLD on 10 qualified uses",
+        "official gate matrix did not HOLD on 2 distinct humans",
+        "official gate matrix did not HOLD on 2 distinct workflows",
+        "official gate matrix did not HOLD on verified rollback proof",
+        "failed governed transition did not preserve prior official state",
+        "agent identity was accepted as a human qualified use",
     ):
         require(acceptance, token, ACCEPTANCE)
 
