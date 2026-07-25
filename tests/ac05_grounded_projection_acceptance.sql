@@ -48,6 +48,30 @@ begin
     raise exception 'grounded projection fixture counts differ from 10 outcomes and 13 factual atoms';
   end if;
 
+  if exists (
+    select 1
+    from scaler.ac05_grounded_projection_results result
+    where exists (
+      select atom_ordinal, atom_kind, claim_revision_id, relationship_assertion_id, source_revision_id
+      from scaler.ac05_resolve_query_atoms(result.fixture_case_id, result.graph_version_id)
+      except
+      select atom.ordinal, atom.atom_kind, atom.claim_revision_id,
+        atom.relationship_assertion_id, atom.source_revision_id
+      from scaler.ac05_grounded_projection_atoms atom
+      where atom.projection_result_id = result.projection_result_id
+    ) or exists (
+      select atom.ordinal, atom.atom_kind, atom.claim_revision_id,
+        atom.relationship_assertion_id, atom.source_revision_id
+      from scaler.ac05_grounded_projection_atoms atom
+      where atom.projection_result_id = result.projection_result_id
+      except
+      select atom_ordinal, atom_kind, claim_revision_id, relationship_assertion_id, source_revision_id
+      from scaler.ac05_resolve_query_atoms(result.fixture_case_id, result.graph_version_id)
+    )
+  ) then
+    raise exception 'persisted grounded atoms differ from runtime semantic resolver output';
+  end if;
+
   select count(*) into actual
   from scaler.ac05_grounded_projection_outcomes outcome
   where outcome.response_kind = 'factual'

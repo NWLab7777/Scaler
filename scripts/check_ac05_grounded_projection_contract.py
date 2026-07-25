@@ -33,6 +33,9 @@ def main() -> int:
     paths = (MIGRATION, SEED, ACCEPTANCE, RUNNER)
     files = {path: path.read_text(encoding="utf-8") for path in paths}
 
+    if "ac05_projection_atom_oracle" in files[SEED]:
+        raise AssertionError("grounded seed must derive atoms from the runtime resolver, not a fixture answer table")
+
     for source in (MIGRATION, SEED, ACCEPTANCE):
         if files[source].count("$$") % 2:
             raise AssertionError(f"{source.relative_to(ROOT)} has unbalanced dollar quotes")
@@ -47,6 +50,7 @@ def main() -> int:
 
     for token in (
         "create table scaler.ac05_grounded_projection_results",
+        "create function scaler.ac05_resolve_query_atoms",
         "create table scaler.ac05_grounded_projection_atoms",
         "atom_kind = 'claim_revision'",
         "atom_kind = 'relationship_assertion'",
@@ -71,6 +75,7 @@ def main() -> int:
         "not_applicable",
         "human_source_actor_id",
         "insert into scaler.ac05_grounded_projection_atoms",
+        "from scaler.ac05_resolve_query_atoms",
     ):
         require(files[SEED], token, SEED)
 
@@ -81,6 +86,7 @@ def main() -> int:
         "zero-atom query did not abstain with searched scope and not_applicable",
         "human tacit projection did not preserve human attribution",
         "projection result hashes are not independently reproducible",
+        "persisted grounded atoms differ from runtime semantic resolver output",
         "grounding or append-only negative controls did not all reject",
         "'PASS' as ac05_sub_ac_3",
     ):

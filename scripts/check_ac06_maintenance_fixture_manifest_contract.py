@@ -133,6 +133,9 @@ def main() -> int:
         "expected_audit_row_counts jsonb not null",
         "expected_graph_version_count integer not null",
         "expected_rollback_proof_count integer not null",
+        "create function scaler.ac06_schedule_is_eligible",
+        "create function scaler.execute_ac06_cadence_fixture_case",
+        "prior_runs_in_iso_week < 2",
     ):
         require(files[MIGRATION], token, MIGRATION)
 
@@ -140,6 +143,7 @@ def main() -> int:
         "six cadence boundaries do not match independently evaluated schedule behavior",
         "interval '72 hours'",
         "prior_runs_in_iso_week < 2",
+        "scaler.execute_ac06_cadence_fixture_case",
         "category counts differ from exact 6/8/8/4/4 allocation",
         "manifest and case update/delete immutability was not enforced",
         "production shadow fixtures must keep U04 open and graph mutations at zero",

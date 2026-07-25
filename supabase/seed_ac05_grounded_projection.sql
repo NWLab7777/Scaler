@@ -95,31 +95,6 @@ insert into scaler.capability_grants values (
   'active'
 );
 
-create temporary table ac05_projection_atom_oracle (
-  case_ordinal integer not null,
-  atom_ordinal integer not null,
-  atom_kind scaler.ac05_factual_atom_kind not null,
-  claim_revision_id uuid,
-  relationship_assertion_id uuid,
-  source_revision_id uuid not null,
-  primary key (case_ordinal, atom_ordinal)
-) on commit drop;
-
-insert into ac05_projection_atom_oracle values
-  (1, 1, 'claim_revision', 'aa440000-0000-0000-0000-000000000002', null, '20000000-0000-0000-0000-000000000001'),
-  (2, 1, 'relationship_assertion', null, 'aa450000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000001'),
-  (3, 1, 'claim_revision', 'a5410000-0000-0000-0000-000000000001', null, '20000000-0000-0000-0000-000000000002'),
-  (3, 2, 'claim_revision', 'a5410000-0000-0000-0000-000000000002', null, '20000000-0000-0000-0000-000000000003'),
-  (4, 1, 'claim_revision', 'a5410000-0000-0000-0000-000000000003', null, '20000000-0000-0000-0000-000000000005'),
-  (5, 1, 'claim_revision', 'aa440000-0000-0000-0000-000000000001', null, '20000000-0000-0000-0000-000000000001'),
-  (5, 2, 'claim_revision', 'aa440000-0000-0000-0000-000000000002', null, '20000000-0000-0000-0000-000000000001'),
-  (6, 1, 'claim_revision', 'a5410000-0000-0000-0000-000000000004', null, '20000000-0000-0000-0000-000000000004'),
-  (7, 1, 'claim_revision', 'a5410000-0000-0000-0000-000000000005', null, '20000000-0000-0000-0000-000000000006'),
-  (8, 1, 'claim_revision', 'a5410000-0000-0000-0000-000000000006', null, '20000000-0000-0000-0000-000000000019'),
-  (10, 1, 'claim_revision', 'aa440000-0000-0000-0000-000000000002', null, '20000000-0000-0000-0000-000000000001'),
-  (10, 2, 'claim_revision', 'a5410000-0000-0000-0000-000000000004', null, '20000000-0000-0000-0000-000000000004'),
-  (10, 3, 'claim_revision', 'a5410000-0000-0000-0000-000000000005', null, '20000000-0000-0000-0000-000000000006');
-
 do $$
 declare
   fixture record;
@@ -135,6 +110,9 @@ declare
   atom_bindings jsonb;
   searched_scope jsonb;
   result_hash text;
+  returned_rows integer;
+  selected_grant_id uuid;
+  selected_policy_version_id uuid;
 begin
   for fixture in
     select * from scaler.ac05_retrieval_fixture_cases
@@ -150,9 +128,6 @@ begin
       'fixture_manifest_id', fixture.fixture_manifest_id,
       'graph_version_id', 'a0000000-0000-0000-0000-000000000007'
     );
-    response_kind := case when fixture.ordinal = 9 then 'abstention' else 'factual' end;
-    citation_assessment := case when fixture.ordinal = 9 then 'not_applicable' else 'complete' end;
-    abstention_reason := case when fixture.ordinal = 9 then 'No factual atom resolved inside the authorized searched scope.' end;
     searched_scope := jsonb_build_object(
       'stable_key', fixture.stable_key,
       'graph_version_id', 'a0000000-0000-0000-0000-000000000007',
@@ -164,16 +139,33 @@ begin
       end
     );
 
-    select coalesce(jsonb_agg(jsonb_build_object(
-      'ordinal', atom.atom_ordinal,
-      'atom_kind', atom.atom_kind,
-      'claim_revision_id', atom.claim_revision_id,
-      'relationship_assertion_id', atom.relationship_assertion_id,
-      'source_revision_id', atom.source_revision_id
-    ) order by atom.atom_ordinal), '[]'::jsonb)
-    into atom_bindings
-    from ac05_projection_atom_oracle atom
-    where atom.case_ordinal = fixture.ordinal;
+    select
+      count(*)::integer,
+      coalesce(jsonb_agg(jsonb_build_object(
+        'ordinal', atom.atom_ordinal,
+        'atom_kind', atom.atom_kind,
+        'claim_revision_id', atom.claim_revision_id,
+        'relationship_assertion_id', atom.relationship_assertion_id,
+        'source_revision_id', atom.source_revision_id
+      ) order by atom.atom_ordinal), '[]'::jsonb)
+      into returned_rows, atom_bindings
+    from scaler.ac05_resolve_query_atoms(
+      fixture.fixture_case_id,
+      'a0000000-0000-0000-0000-000000000007'
+    ) atom;
+
+    response_kind := case when returned_rows = 0 then 'abstention' else 'factual' end;
+    citation_assessment := case when returned_rows = 0 then 'not_applicable' else 'complete' end;
+    abstention_reason := case when returned_rows = 0
+      then 'No factual atom resolved inside the authorized searched scope.' end;
+
+    select grant_row.capability_grant_id, grant_row.policy_version_id
+      into strict selected_grant_id, selected_policy_version_id
+    from scaler.ac05_active_query_grant(
+      fixture.fixture_manifest_id,
+      'a0000000-0000-0000-0000-000000000007',
+      request_at
+    ) grant_row;
 
     result_hash := encode(extensions.digest(convert_to(jsonb_build_object(
       'fixture_case_id', fixture.fixture_case_id,
@@ -199,8 +191,8 @@ begin
       resource_scope,
       'ALLOW',
       array['active_capability_grant'],
-      array['a5500000-0000-0000-0000-000000000005'::uuid],
-      array['a5500000-0000-0000-0000-000000000002'::uuid],
+      array[selected_grant_id],
+      array[selected_policy_version_id],
       request_at,
       true
     );
@@ -213,7 +205,7 @@ begin
       'a0000000-0000-0000-0000-000000000007',
       request_at + interval '1 millisecond',
       request_at + interval '2 milliseconds',
-      1
+      returned_rows
     );
 
     insert into scaler.ac05_grounded_projection_results values (
@@ -238,8 +230,10 @@ begin
       atom.claim_revision_id,
       atom.relationship_assertion_id,
       atom.source_revision_id
-    from ac05_projection_atom_oracle atom
-    where atom.case_ordinal = fixture.ordinal
+    from scaler.ac05_resolve_query_atoms(
+      fixture.fixture_case_id,
+      'a0000000-0000-0000-0000-000000000007'
+    ) atom
     order by atom.atom_ordinal;
   end loop;
 end;

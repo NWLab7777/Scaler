@@ -10,8 +10,8 @@ insert into scaler.governance_transitions values (
   '00000000-0000-0000-0000-000000000003',
   '00000000-0000-0000-0000-000000000003',
   'a5100000-0000-0000-0000-000000000002',
-  '2026-07-25T11:55:00Z',
-  '2026-07-25T11:56:00Z',
+  '2026-07-25T04:52:00Z',
+  '2026-07-25T04:53:00Z',
   'CEO and CTO authorize the exact AC05 manifest scope against one immutable graph snapshot.',
   'PASS'
 );
@@ -24,7 +24,7 @@ insert into scaler.approval_votes values
     'ceo',
     'approve',
     array['ceo'],
-    '2026-07-25T11:55:30Z',
+    '2026-07-25T04:52:30Z',
     'The ten manifest-driven query executions preserve governed retrieval scope.'
   ),
   (
@@ -34,7 +34,7 @@ insert into scaler.approval_votes values
     'cto',
     'approve',
     array['cto'],
-    '2026-07-25T11:55:40Z',
+    '2026-07-25T04:52:40Z',
     'The authorization decision is persisted before the graph-version query starts.'
   );
 
@@ -44,11 +44,11 @@ insert into scaler.capability_grants values (
   'query',
   jsonb_build_object(
     'fixture_manifest_id', 'a5000000-0000-0000-0000-000000000010',
-    'graph_version_id', 'a0000000-0000-0000-0000-000000000002'
+    'graph_version_id', 'a0000000-0000-0000-0000-000000000007'
   ),
   'ac05_manifest_query',
-  '2026-07-25T11:59:00Z',
-  '2026-07-25T12:30:00Z',
+  '2026-07-25T05:00:00Z',
+  '2026-07-25T06:00:00Z',
   'a5100000-0000-0000-0000-000000000001',
   'a5100000-0000-0000-0000-000000000001',
   'active'

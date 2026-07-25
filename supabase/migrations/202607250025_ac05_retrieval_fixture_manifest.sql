@@ -58,6 +58,37 @@ create table scaler.ac05_retrieval_fixture_cases (
   )
 );
 
+create function scaler.ac05_summary_projection_count(
+  input_count integer,
+  utf8_bytes integer
+) returns integer
+language plpgsql
+immutable
+strict
+set search_path = ''
+as $$
+begin
+  if input_count < 0 or utf8_bytes < 0 then
+    raise exception 'summary inputs must be non-negative';
+  end if;
+
+  return case when input_count >= 9 or utf8_bytes >= 4097 then 1 else 0 end;
+end;
+$$;
+
+create function scaler.execute_ac05_summary_fixture_case(target_fixture_case_id uuid)
+returns integer
+language sql
+stable
+strict
+set search_path = ''
+as $$
+  select scaler.ac05_summary_projection_count(fixture.input_count, fixture.utf8_bytes)
+  from scaler.ac05_retrieval_fixture_cases fixture
+  where fixture.fixture_case_id = target_fixture_case_id
+    and fixture.category = 'summary_boundary';
+$$;
+
 create trigger ac05_retrieval_fixture_manifests_reject_mutation
 before update or delete on scaler.ac05_retrieval_fixture_manifests
 for each row execute function scaler.reject_mutation();
@@ -75,3 +106,7 @@ comment on table scaler.ac05_retrieval_fixture_manifests is
   'Immutable AC05 grounded-retrieval manifest with an exact ordered fourteen-case declaration.';
 comment on table scaler.ac05_retrieval_fixture_cases is
   'Immutable AC05 query and summary-boundary inputs; query fixtures are pre-authorized ALLOW expectations only.';
+comment on function scaler.ac05_summary_projection_count(integer, integer) is
+  'Runtime summary projection policy: create a projection at nine inputs or 4097 UTF-8 bytes.';
+comment on function scaler.execute_ac05_summary_fixture_case(uuid) is
+  'Executes the runtime summary projection policy against one persisted AC05 summary fixture.';

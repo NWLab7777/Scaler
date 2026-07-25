@@ -21,8 +21,8 @@ sql_files=(
   "${repo_root}/supabase/seed.sql"
   "${repo_root}/supabase/seed_ac04_temporal_evolution.sql"
   "${repo_root}/supabase/seed_ac05_retrieval_fixture_manifest.sql"
-  "${repo_root}/supabase/seed_ac05_query_execution.sql"
   "${repo_root}/supabase/seed_ac05_grounded_projection.sql"
+  "${repo_root}/supabase/seed_ac05_query_execution.sql"
   "${repo_root}/tests/ac05_grounded_projection_acceptance.sql"
 )
 

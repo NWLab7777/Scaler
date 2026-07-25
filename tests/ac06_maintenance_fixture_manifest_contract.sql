@@ -125,7 +125,9 @@ begin
         or (actual.context ->> 'previous_run_at')::timestamptz is distinct from expected.previous_run_at
         or (actual.context ->> 'prior_runs_in_iso_week')::integer <> expected.prior_runs_in_iso_week
         or (actual.context ->> 'expected_schedule_eligible')::boolean <> expected.expected_schedule_eligible
-        or policy.independently_eligible <> expected.expected_schedule_eligible)
+        or policy.independently_eligible <> expected.expected_schedule_eligible
+        or scaler.execute_ac06_cadence_fixture_case(actual.fixture_case_id)
+          <> expected.expected_schedule_eligible)
   ) or (select count(*) from ac06_cadence_oracle) <> 6 then
     raise exception 'AC06 six cadence boundaries do not match independently evaluated schedule behavior';
   end if;

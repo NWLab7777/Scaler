@@ -75,6 +75,55 @@ create table scaler.ac06_maintenance_fixture_cases (
   )
 );
 
+create function scaler.ac06_schedule_is_eligible(
+  scheduled_at timestamptz,
+  previous_run_at timestamptz,
+  prior_runs_in_iso_week integer,
+  timezone_name text
+) returns boolean
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  local_time time;
+begin
+  if scheduled_at is null or prior_runs_in_iso_week is null or timezone_name is null then
+    return null;
+  end if;
+  if timezone_name <> 'Asia/Seoul' then
+    raise exception 'unsupported maintenance timezone: %', timezone_name;
+  end if;
+  if prior_runs_in_iso_week < 0 then
+    raise exception 'prior ISO-week run count must be non-negative';
+  end if;
+
+  local_time := (scheduled_at at time zone timezone_name)::time;
+  return local_time >= time '05:00:00'
+    and local_time < time '09:00:00'
+    and (previous_run_at is null or scheduled_at - previous_run_at >= interval '72 hours')
+    and prior_runs_in_iso_week < 2;
+end;
+$$;
+
+create function scaler.execute_ac06_cadence_fixture_case(target_fixture_case_id uuid)
+returns boolean
+language sql
+stable
+strict
+set search_path = ''
+as $$
+  select scaler.ac06_schedule_is_eligible(
+    (fixture.context ->> 'scheduled_at')::timestamptz,
+    (fixture.context ->> 'previous_run_at')::timestamptz,
+    (fixture.context ->> 'prior_runs_in_iso_week')::integer,
+    fixture.context ->> 'timezone'
+  )
+  from scaler.ac06_maintenance_fixture_cases fixture
+  where fixture.fixture_case_id = target_fixture_case_id
+    and fixture.category = 'schedule_cadence';
+$$;
+
 create trigger ac06_maintenance_fixture_manifests_reject_mutation
 before update or delete on scaler.ac06_maintenance_fixture_manifests
 for each row execute function scaler.reject_mutation();
@@ -92,3 +141,7 @@ comment on table scaler.ac06_maintenance_fixture_manifests is
   'Immutable exact thirty-case AC06 maintenance declaration; U04 remains open in production.';
 comment on table scaler.ac06_maintenance_fixture_cases is
   'Immutable schedule, shadow, isolated repair, rollback, and notification fixture expectations.';
+comment on function scaler.ac06_schedule_is_eligible(timestamptz, timestamptz, integer, text) is
+  'Runtime weekly maintenance eligibility policy for the Seoul 05:00-09:00 window, 72-hour spacing, and two-run cap.';
+comment on function scaler.execute_ac06_cadence_fixture_case(uuid) is
+  'Executes the runtime cadence policy against one persisted AC06 schedule fixture.';

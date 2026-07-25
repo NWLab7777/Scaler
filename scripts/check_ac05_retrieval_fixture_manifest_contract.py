@@ -79,11 +79,16 @@ def main() -> int:
         "expected_access_decision = 'ALLOW'",
         "before update or delete on scaler.ac05_retrieval_fixture_manifests",
         "before update or delete on scaler.ac05_retrieval_fixture_cases",
+        "create function scaler.ac05_summary_projection_count",
+        "create function scaler.execute_ac05_summary_fixture_case",
+        "input_count >= 9 or utf8_bytes >= 4097",
     ):
         require(files[MIGRATION], token, MIGRATION)
     for token in (
         "exactly ten ALLOW query fixtures",
         "summary boundary input pairings differ",
+        "runtime summary projection policy differs",
+        "scaler.execute_ac05_summary_fixture_case",
         "content hash is not reproducible",
         "mutation_rejections <> 4",
         "'PASS' as ac05_sub_ac_1",

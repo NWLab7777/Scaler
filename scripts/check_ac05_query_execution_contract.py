@@ -25,10 +25,12 @@ from typing import Final
 
 ROOT: Final = pathlib.Path(__file__).resolve().parents[1]
 MIGRATION: Final = ROOT / "supabase/migrations/202607250026_ac05_query_execution.sql"
+RESOLVER_MIGRATION: Final = ROOT / "supabase/migrations/202607250027_ac05_grounded_projection.sql"
 SEED: Final = ROOT / "supabase/seed_ac05_query_execution.sql"
+KNOWLEDGE_SEED: Final = ROOT / "supabase/seed_ac05_grounded_projection.sql"
 ACCEPTANCE: Final = ROOT / "tests/ac05_query_execution_acceptance.sql"
 RUNNER: Final = ROOT / "scripts/test_ac05_query_execution.sh"
-GRAPH_VERSION_ID: Final = "a0000000-0000-0000-0000-000000000002"
+GRAPH_VERSION_ID: Final = "a0000000-0000-0000-0000-000000000007"
 MANIFEST_ID: Final = "a5000000-0000-0000-0000-000000000010"
 QUERY_CASES: Final = tuple(
     (
@@ -49,7 +51,7 @@ def require(text: str, token: str, source: pathlib.Path) -> None:
 
 
 def main() -> int:
-    paths = (MIGRATION, SEED, ACCEPTANCE, RUNNER)
+    paths = (MIGRATION, RESOLVER_MIGRATION, SEED, KNOWLEDGE_SEED, ACCEPTANCE, RUNNER)
     files = {path: path.read_text(encoding="utf-8") for path in paths}
 
     for source in (MIGRATION, SEED, ACCEPTANCE):
@@ -71,6 +73,9 @@ def main() -> int:
         "graph_version_id uuid not null references scaler.graph_versions",
         "graph_version_ledger_state_hash",
         "create function scaler.execute_ac05_query_fixture_case",
+        "create function scaler.ac05_active_query_grant",
+        "scaler.ac05_resolve_query_atoms",
+        "returned_row_count >= 0",
         "decision.decision = 'ALLOW'",
         "decision.evaluated_at < execution.started_at",
         "'fixture_manifest_id', fixture.fixture_manifest_id",
@@ -78,6 +83,17 @@ def main() -> int:
         "before update or delete on scaler.ac05_query_fixture_results",
     ):
         require(files[MIGRATION], token, MIGRATION)
+
+    for token in (
+        "create function scaler.ac05_resolve_query_atoms",
+        "claim.subject_ref = 'Scaler'",
+        "assertion.predicate = 'projects_to'",
+        "revision.epistemic_status = 'disputed'",
+        "revision.governance_status = 'candidate'",
+        "revision.governance_status = 'rejected'",
+        "join scaler.tacit_knowledge_records tacit",
+    ):
+        require(files[RESOLVER_MIGRATION], token, RESOLVER_MIGRATION)
 
     for token in (
         "insert into scaler.capability_grants",
@@ -92,6 +108,7 @@ def main() -> int:
         "manifest-driven query cases do not have exactly one execution chain",
         "QueryExecution does not use its result''s immutable GraphVersion",
         "AccessDecision was not ALLOW before retrieval",
+        "thirteen total atoms and zero for AC05-Q09",
         "pre-retrieval enforcement did not reject",
         "graph_version_mutation_rejected",
         "'PASS' as ac05_sub_ac_2",
@@ -101,6 +118,10 @@ def main() -> int:
     for token in (
         "202607250003_ac02_mcp_access_matrix.sql",
         "202607250025_ac05_retrieval_fixture_manifest.sql",
+        "202607250016_ac04_temporal_evolution.sql",
+        "202607250027_ac05_grounded_projection.sql",
+        "seed_ac04_temporal_evolution.sql",
+        "seed_ac05_grounded_projection.sql",
         MIGRATION.name,
         SEED.name,
         ACCEPTANCE.name,

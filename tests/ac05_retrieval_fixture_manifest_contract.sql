@@ -112,6 +112,16 @@ begin
     raise exception 'AC05 summary boundary input pairings differ at counts 8/9 or UTF-8 bytes 4096/4097';
   end if;
 
+  if exists (
+    select 1
+    from ac05_fixture_manifest expected
+    where expected.category = 'summary_boundary'
+      and scaler.execute_ac05_summary_fixture_case(expected.fixture_case_id)
+        <> expected.expected_projection_count
+  ) then
+    raise exception 'AC05 runtime summary projection policy differs from the independent four-case boundary oracle';
+  end if;
+
   select jsonb_agg(expected_case_hash order by ordinal)
   into expected_case_hashes
   from scaler.ac05_retrieval_fixture_cases

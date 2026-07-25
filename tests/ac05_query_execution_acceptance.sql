@@ -66,11 +66,30 @@ begin
   join scaler.graph_versions graph
     on graph.graph_version_id = result.graph_version_id
    and graph.graph_version_id = execution.graph_version_id
+  cross join lateral (
+    select count(*)::integer as expected_row_count
+    from scaler.ac05_resolve_query_atoms(result.fixture_case_id, result.graph_version_id)
+  ) resolved
   where execution.graph_version_id = result.graph_version_id
     and graph.ledger_state_hash = result.graph_version_ledger_state_hash
-    and execution.returned_row_count = 1;
+    and graph.schema_version = 'ac05-grounded-projection-v1'
+    and execution.returned_row_count = resolved.expected_row_count;
   if actual <> 10 then
-    raise exception 'QueryExecution does not use its result''s immutable GraphVersion';
+    raise exception 'QueryExecution does not use its result''s immutable GraphVersion and runtime resolver row count';
+  end if;
+
+  if (select sum(execution.returned_row_count)
+      from scaler.query_executions execution
+      join scaler.ac05_query_fixture_results result
+        on result.query_execution_id = execution.query_execution_id) <> 13
+    or (select execution.returned_row_count
+        from scaler.query_executions execution
+        join scaler.ac05_query_fixture_results result
+          on result.query_execution_id = execution.query_execution_id
+        join scaler.ac05_retrieval_fixture_cases fixture using (fixture_case_id)
+        where fixture.case_key = 'AC05-Q09') <> 0
+  then
+    raise exception 'runtime query resolver must return thirteen total atoms and zero for AC05-Q09';
   end if;
 
   select count(*) into actual
@@ -113,7 +132,7 @@ begin
        where access_decision_id = 'a5200000-0000-0000-0000-000000000201'),
       'a5200000-0000-0000-0000-000000000201',
       'ac05-pre-retrieval-negative-control',
-      'a0000000-0000-0000-0000-000000000002',
+      'a0000000-0000-0000-0000-000000000007',
       (select evaluated_at from scaler.access_decisions
        where access_decision_id = 'a5200000-0000-0000-0000-000000000201'),
       (select evaluated_at + interval '1 millisecond' from scaler.access_decisions
@@ -129,7 +148,7 @@ begin
 
   begin
     update scaler.graph_versions set trigger_type = 'changed'
-    where graph_version_id = 'a0000000-0000-0000-0000-000000000002';
+    where graph_version_id = 'a0000000-0000-0000-0000-000000000007';
   exception when sqlstate '55000' then graph_version_mutation_rejected := true;
   end;
   begin
