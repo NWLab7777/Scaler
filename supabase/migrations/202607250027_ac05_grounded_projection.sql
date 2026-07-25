@@ -4,6 +4,36 @@ create type scaler.ac05_projection_response_kind as enum ('factual', 'abstention
 create type scaler.ac05_citation_assessment as enum ('complete', 'not_applicable');
 create type scaler.ac05_factual_atom_kind as enum ('claim_revision', 'relationship_assertion');
 
+create table scaler.ac05_query_specifications (
+  query_specification_id uuid primary key,
+  fixture_case_id uuid not null unique
+    references scaler.ac05_retrieval_fixture_cases (fixture_case_id),
+  searched_governance_statuses scaler.governance_status[] not null
+    check (cardinality(searched_governance_statuses) > 0),
+  force_no_match boolean not null default false
+);
+
+create table scaler.ac05_query_terms (
+  query_term_id uuid primary key,
+  query_specification_id uuid not null
+    references scaler.ac05_query_specifications (query_specification_id),
+  ordinal integer not null check (ordinal > 0),
+  atom_kind scaler.ac05_factual_atom_kind not null,
+  subject_ref text,
+  predicate text,
+  object_ref_text text,
+  epistemic_status scaler.epistemic_status,
+  governance_statuses scaler.governance_status[] not null
+    check (cardinality(governance_statuses) > 0),
+  polarity_values text[] not null default '{}',
+  temporal_mode text not null check (temporal_mode in ('latest', 'all')),
+  require_human_tacit boolean not null default false,
+  unique (query_specification_id, ordinal),
+  check (subject_ref is not null or predicate is not null),
+  check (atom_kind = 'claim_revision' or not require_human_tacit),
+  check (atom_kind = 'claim_revision' or cardinality(polarity_values) = 0)
+);
+
 create function scaler.ac05_resolve_query_atoms(
   requested_case_id uuid,
   requested_graph_version_id uuid
@@ -20,187 +50,112 @@ strict
 security definer
 set search_path = ''
 as $$
-  with fixture as (
-    select stable_key
-    from scaler.ac05_retrieval_fixture_cases
-    where fixture_case_id = requested_case_id
-      and category = 'query'
+  with query_spec as (
+    select specification.*
+    from scaler.ac05_query_specifications specification
+    join scaler.ac05_retrieval_fixture_cases fixture using (fixture_case_id)
+    where specification.fixture_case_id = requested_case_id
+      and fixture.category = 'query'
+      and not specification.force_no_match
   ),
   graph as (
     select created_at
     from scaler.graph_versions
     where graph_version_id = requested_graph_version_id
   ),
-  candidate_atoms as (
+  claim_candidates as (
     select
-      '10-approved-current-claim'::text as sort_key,
-      'claim_revision'::scaler.ac05_factual_atom_kind as atom_kind,
+      term.ordinal as term_ordinal,
+      term.atom_kind,
       revision.claim_revision_id,
       null::uuid as relationship_assertion_id,
-      revision.source_revision_refs[1] as source_revision_id
-    from fixture
+      revision.source_revision_refs[1] as source_revision_id,
+      revision.valid_from,
+      revision.revision
+    from query_spec specification
+    join scaler.ac05_query_terms term using (query_specification_id)
     cross join graph
     join scaler.claims claim
-      on claim.subject_ref = 'Scaler'
-     and claim.predicate = 'uses_authoritative_store'
+      on (term.subject_ref is null or claim.subject_ref = term.subject_ref)
+     and (term.predicate is null or claim.predicate = term.predicate)
     join scaler.claim_revisions revision on revision.claim_id = claim.claim_id
-    where fixture.stable_key in (
-        'approved_current_claim_ALLOW_cited',
-        'authorized_mixed_scope_partitions_every_status'
-      )
-      and revision.governance_status = 'approved'
+    where term.atom_kind = 'claim_revision'
+      and (term.epistemic_status is null or revision.epistemic_status = term.epistemic_status)
+      and revision.governance_status = any(term.governance_statuses)
+      and (cardinality(term.polarity_values) = 0
+        or revision.content ->> 'polarity' = any(term.polarity_values))
       and revision.valid_from <= graph.created_at
-      and not exists (
+      and (not term.require_human_tacit or exists (
+        select 1
+        from scaler.tacit_knowledge_records tacit
+        where tacit.source_revision_id = revision.source_revision_refs[1]
+          and tacit.human_source_actor_id::text = revision.content ->> 'human_source_actor_id'
+      ))
+      and (term.temporal_mode = 'all' or not exists (
         select 1
         from scaler.claim_revisions later
         where later.claim_id = revision.claim_id
           and later.valid_from <= graph.created_at
           and (later.valid_from, later.revision) > (revision.valid_from, revision.revision)
-      )
-
-    union all
-
+      ))
+  ),
+  relationship_candidates as (
     select
-      '20-approved-current-relationship',
-      'relationship_assertion'::scaler.ac05_factual_atom_kind,
-      null::uuid,
+      term.ordinal as term_ordinal,
+      term.atom_kind,
+      null::uuid as claim_revision_id,
       assertion.relationship_assertion_id,
-      assertion.source_revision_refs[1]
-    from fixture
+      assertion.source_revision_refs[1] as source_revision_id,
+      assertion.valid_from,
+      assertion.revision
+    from query_spec specification
+    join scaler.ac05_query_terms term using (query_specification_id)
     cross join graph
     join scaler.relationship_assertions assertion
-      on assertion.from_ref = 'Scaler'
-     and assertion.predicate = 'projects_to'
-    where fixture.stable_key = 'approved_current_relationship_ALLOW_cited'
-      and assertion.governance_status = 'approved'
+      on (term.subject_ref is null or assertion.from_ref = term.subject_ref)
+     and (term.predicate is null or assertion.predicate = term.predicate)
+     and (term.object_ref_text is null or assertion.to_ref = term.object_ref_text)
+    where term.atom_kind = 'relationship_assertion'
+      and (term.epistemic_status is null or assertion.epistemic_status = term.epistemic_status)
+      and assertion.governance_status = any(term.governance_statuses)
       and assertion.valid_from <= graph.created_at
-      and not exists (
+      and (term.temporal_mode = 'all' or not exists (
         select 1
         from scaler.relationship_assertions later
         where later.relationship_lineage_id = assertion.relationship_lineage_id
           and later.valid_from <= graph.created_at
           and (later.valid_from, later.revision) > (assertion.valid_from, assertion.revision)
-      )
-
+      ))
+  ),
+  candidate_atoms as (
+    select * from claim_candidates
     union all
-
-    select
-      '30-contradiction-' || (revision.content ->> 'polarity'),
-      'claim_revision'::scaler.ac05_factual_atom_kind,
-      revision.claim_revision_id,
-      null::uuid,
-      revision.source_revision_refs[1]
-    from fixture
-    cross join graph
-    join scaler.claims claim
-      on claim.subject_ref = 'Projection contradiction fixture'
-    join scaler.claim_revisions revision on revision.claim_id = claim.claim_id
-    where fixture.stable_key = 'contradiction_returns_both_polarities_partitioned'
-      and revision.epistemic_status = 'disputed'
-      and revision.governance_status = 'approved'
-      and revision.content ->> 'polarity' in ('support', 'oppose')
-      and revision.valid_from <= graph.created_at
-
-    union all
-
-    select
-      '40-unknown-absence',
-      'claim_revision'::scaler.ac05_factual_atom_kind,
-      revision.claim_revision_id,
-      null::uuid,
-      revision.source_revision_refs[1]
-    from fixture
-    cross join graph
-    join scaler.claims claim on claim.subject_ref = 'Missing relationship'
-    join scaler.claim_revisions revision on revision.claim_id = claim.claim_id
-    where fixture.stable_key = 'absent_edge_returns_unknown_not_false'
-      and revision.epistemic_status = 'unknown'
-      and revision.governance_status = 'approved'
-      and revision.valid_from <= graph.created_at
-
-    union all
-
-    select
-      '50-history-' || lpad(revision.revision::text, 6, '0'),
-      'claim_revision'::scaler.ac05_factual_atom_kind,
-      revision.claim_revision_id,
-      null::uuid,
-      revision.source_revision_refs[1]
-    from fixture
-    cross join graph
-    join scaler.claims claim
-      on claim.subject_ref = 'Scaler'
-     and claim.predicate = 'uses_authoritative_store'
-    join scaler.claim_revisions revision on revision.claim_id = claim.claim_id
-    where fixture.stable_key = 'historical_as_of_returns_then_current_revision'
-      and revision.valid_from <= graph.created_at
-
-    union all
-
-    select
-      '60-candidate',
-      'claim_revision'::scaler.ac05_factual_atom_kind,
-      revision.claim_revision_id,
-      null::uuid,
-      revision.source_revision_refs[1]
-    from fixture
-    cross join graph
-    join scaler.claims claim on claim.subject_ref = 'Candidate scope fixture'
-    join scaler.claim_revisions revision on revision.claim_id = claim.claim_id
-    where fixture.stable_key in (
-        'explicit_candidate_scope_partitions_status',
-        'authorized_mixed_scope_partitions_every_status'
-      )
-      and revision.governance_status = 'candidate'
-      and revision.valid_from <= graph.created_at
-
-    union all
-
-    select
-      '70-rejected',
-      'claim_revision'::scaler.ac05_factual_atom_kind,
-      revision.claim_revision_id,
-      null::uuid,
-      revision.source_revision_refs[1]
-    from fixture
-    cross join graph
-    join scaler.claims claim on claim.subject_ref = 'Rejected scope fixture'
-    join scaler.claim_revisions revision on revision.claim_id = claim.claim_id
-    where fixture.stable_key in (
-        'explicit_rejected_scope_partitions_status',
-        'authorized_mixed_scope_partitions_every_status'
-      )
-      and revision.governance_status = 'rejected'
-      and revision.valid_from <= graph.created_at
-
-    union all
-
-    select
-      '80-human-tacit',
-      'claim_revision'::scaler.ac05_factual_atom_kind,
-      revision.claim_revision_id,
-      null::uuid,
-      revision.source_revision_refs[1]
-    from fixture
-    cross join graph
-    join scaler.claims claim on claim.subject_ref = 'Risky exception'
-    join scaler.claim_revisions revision on revision.claim_id = claim.claim_id
-    join scaler.tacit_knowledge_records tacit
-      on tacit.source_revision_id = revision.source_revision_refs[1]
-     and tacit.human_source_actor_id::text = revision.content ->> 'human_source_actor_id'
-    where fixture.stable_key = 'human_tacit_content_preserves_attribution'
-      and revision.governance_status = 'approved'
-      and revision.valid_from <= graph.created_at
+    select * from relationship_candidates
   )
   select
-    row_number() over (order by sort_key, claim_revision_id, relationship_assertion_id)::integer,
+    row_number() over (
+      order by term_ordinal, valid_from, revision, claim_revision_id, relationship_assertion_id
+    )::integer,
     atom_kind,
     claim_revision_id,
     relationship_assertion_id,
     source_revision_id
   from candidate_atoms
-  order by sort_key, claim_revision_id, relationship_assertion_id;
+  order by term_ordinal, valid_from, revision, claim_revision_id, relationship_assertion_id;
 $$;
+
+create trigger ac05_query_specifications_reject_mutation
+before update or delete on scaler.ac05_query_specifications
+for each row execute function scaler.reject_mutation();
+
+create trigger ac05_query_terms_reject_mutation
+before update or delete on scaler.ac05_query_terms
+for each row execute function scaler.reject_mutation();
+
+alter table scaler.ac05_query_specifications enable row level security;
+alter table scaler.ac05_query_terms enable row level security;
+revoke all on scaler.ac05_query_specifications from public;
+revoke all on scaler.ac05_query_terms from public;
 
 create table scaler.ac05_grounded_projection_results (
   projection_result_id uuid primary key,
@@ -437,4 +392,8 @@ comment on table scaler.ac05_grounded_projection_atoms is
 comment on view scaler.ac05_grounded_projection_outcomes is
   'Rebuildable atom and citation-completeness projection; factual responses must derive citation completeness 1.0.';
 comment on function scaler.ac05_resolve_query_atoms(uuid, uuid) is
-  'Resolves AC05 atoms from semantic ledger predicates at the selected immutable GraphVersion; fixture IDs never encode answer atom IDs.';
+  'Interprets declarative QueryTerms against semantic ledger predicates at an immutable GraphVersion; fixture IDs never encode result atoms.';
+comment on table scaler.ac05_query_specifications is
+  'Immutable query envelope containing searched governance scope and explicit no-match intent.';
+comment on table scaler.ac05_query_terms is
+  'Extensible declarative query grammar over atom kind, subject, predicate, status, polarity, temporal mode, and human-tacit provenance.';

@@ -85,15 +85,38 @@ def main() -> int:
         require(files[MIGRATION], token, MIGRATION)
 
     for token in (
+        "create table scaler.ac05_query_specifications",
+        "create table scaler.ac05_query_terms",
         "create function scaler.ac05_resolve_query_atoms",
-        "claim.subject_ref = 'Scaler'",
-        "assertion.predicate = 'projects_to'",
-        "revision.epistemic_status = 'disputed'",
-        "revision.governance_status = 'candidate'",
-        "revision.governance_status = 'rejected'",
-        "join scaler.tacit_knowledge_records tacit",
+        "claim.subject_ref = term.subject_ref",
+        "assertion.predicate = term.predicate",
+        "revision.epistemic_status = term.epistemic_status",
+        "revision.governance_status = any(term.governance_statuses)",
+        "term.temporal_mode = 'all'",
+        "not term.require_human_tacit or exists",
     ):
         require(files[RESOLVER_MIGRATION], token, RESOLVER_MIGRATION)
+
+    for forbidden in (
+        "fixture.stable_key",
+        "claim.subject_ref = 'Scaler'",
+        "assertion.predicate = 'projects_to'",
+        "approved_current_claim_ALLOW_cited",
+        "authorized_mixed_scope_partitions_every_status",
+    ):
+        if forbidden.lower() in files[RESOLVER_MIGRATION].lower():
+            raise AssertionError(
+                f"runtime resolver contains fixture-specific branch or domain constant {forbidden!r}"
+            )
+
+    for token in (
+        "insert into scaler.ac05_query_specifications",
+        "insert into scaler.ac05_query_terms",
+        "force_no_match",
+        "temporal_mode",
+        "require_human_tacit",
+    ):
+        require(files[KNOWLEDGE_SEED], token, KNOWLEDGE_SEED)
 
     for token in (
         "insert into scaler.capability_grants",

@@ -70,6 +70,8 @@ select
       then 'runtime_metadata'::scaler.export_relation_scope
     when relation.relname ~ 'fixture'
       or relation.relname in (
+        'ac05_query_specifications',
+        'ac05_query_terms',
         'approval_matrix_decisions',
         'ac06_isolated_repair_actions',
         'ac06_isolated_repair_runs',
@@ -97,6 +99,8 @@ select
     when relation.relname = 'export_run_metadata' then 'Export execution runtime metadata.'
     when relation.relname ~ 'fixture'
       or relation.relname in (
+        'ac05_query_specifications',
+        'ac05_query_terms',
         'approval_matrix_decisions',
         'ac06_isolated_repair_actions',
         'ac06_isolated_repair_runs',

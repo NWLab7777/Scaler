@@ -50,6 +50,8 @@ def main() -> int:
 
     for token in (
         "create table scaler.ac05_grounded_projection_results",
+        "create table scaler.ac05_query_specifications",
+        "create table scaler.ac05_query_terms",
         "create function scaler.ac05_resolve_query_atoms",
         "create table scaler.ac05_grounded_projection_atoms",
         "atom_kind = 'claim_revision'",
@@ -71,6 +73,8 @@ def main() -> int:
         "a0000000-0000-0000-0000-000000000007",
         "insert into scaler.claim_revisions",
         "insert into scaler.capability_grants",
+        "insert into scaler.ac05_query_specifications",
+        "insert into scaler.ac05_query_terms",
         "No factual atom resolved inside the authorized searched scope.",
         "not_applicable",
         "human_source_actor_id",
@@ -87,6 +91,7 @@ def main() -> int:
         "human tacit projection did not preserve human attribution",
         "projection result hashes are not independently reproducible",
         "persisted grounded atoms differ from runtime semantic resolver output",
+        "declarative query grammar must contain ten specifications and eleven semantic terms",
         "grounding or append-only negative controls did not all reject",
         "'PASS' as ac05_sub_ac_3",
     ):

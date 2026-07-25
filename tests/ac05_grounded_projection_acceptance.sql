@@ -28,6 +28,8 @@ declare
   untyped_atom_rejected boolean := false;
   result_mutation_rejected boolean := false;
   atom_mutation_rejected boolean := false;
+  specification_mutation_rejected boolean := false;
+  term_mutation_rejected boolean := false;
 begin
   select count(*) into actual
   from ac05_projection_case_oracle oracle
@@ -46,6 +48,19 @@ begin
   if (select count(*) from scaler.ac05_grounded_projection_results) <> 10
       or (select count(*) from scaler.ac05_grounded_projection_atoms) <> 13 then
     raise exception 'grounded projection fixture counts differ from 10 outcomes and 13 factual atoms';
+  end if;
+
+  if (select count(*) from scaler.ac05_query_specifications) <> 10
+      or (select count(*) from scaler.ac05_query_terms) <> 11
+      or (select count(*) from scaler.ac05_query_specifications
+          where force_no_match) <> 1
+      or exists (
+        select 1
+        from scaler.ac05_query_specifications specification
+        join scaler.ac05_retrieval_fixture_cases fixture using (fixture_case_id)
+        where specification.force_no_match <> (fixture.case_key = 'AC05-Q09')
+      ) then
+    raise exception 'declarative query grammar must contain ten specifications and eleven semantic terms';
   end if;
 
   if exists (
@@ -246,9 +261,20 @@ begin
     where projection_result_id = 'a5600000-0000-0000-0000-000000000401' and ordinal = 1;
   exception when sqlstate '55000' then atom_mutation_rejected := true;
   end;
+  begin
+    update scaler.ac05_query_specifications set force_no_match = true
+    where query_specification_id = 'a5700000-0000-0000-0000-000000000101';
+  exception when sqlstate '55000' then specification_mutation_rejected := true;
+  end;
+  begin
+    update scaler.ac05_query_terms set subject_ref = 'changed'
+    where query_term_id = 'a5710000-0000-0000-0000-000000000101';
+  exception when sqlstate '55000' then term_mutation_rejected := true;
+  end;
 
   if not (bad_source_rejected and untyped_atom_rejected
-      and result_mutation_rejected and atom_mutation_rejected) then
+      and result_mutation_rejected and atom_mutation_rejected
+      and specification_mutation_rejected and term_mutation_rejected) then
     raise exception 'grounding or append-only negative controls did not all reject';
   end if;
 end;

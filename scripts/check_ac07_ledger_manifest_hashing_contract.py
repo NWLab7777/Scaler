@@ -12,7 +12,7 @@ MIGRATION = ROOT / "supabase/migrations/202607250037_ac07_ledger_manifest_hashin
 SEED = ROOT / "supabase/seed_ac07_ledger_manifest_hashing.sql"
 ACCEPTANCE = ROOT / "tests/ac07_ledger_manifest_hashing_acceptance.sql"
 RUNNER = ROOT / "scripts/test_ac07_ledger_manifest_hashing.sh"
-EXPECTED_SCOPE_HASH = "3025503be0206cfd34a6c3a3043b32499ec4e78a60f8659a1a3a5992bf4d72ea"
+EXPECTED_SCOPE_HASH = "fe69d64abbc62095c686f8bba0e058d68fef92dee5cf9c1d7ceb34365c8117ac"
 
 PROJECTION_TABLES = {
     "ac05_grounded_projection_atoms",
@@ -22,6 +22,8 @@ PROJECTION_TABLES = {
 }
 RUNTIME_TABLES = {"export_run_metadata"}
 EXPLICIT_FIXTURE_TABLES = {
+    "ac05_query_specifications",
+    "ac05_query_terms",
     "approval_matrix_decisions",
     "ac06_isolated_repair_actions",
     "ac06_isolated_repair_runs",

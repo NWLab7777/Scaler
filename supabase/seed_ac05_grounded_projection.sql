@@ -95,6 +95,48 @@ insert into scaler.capability_grants values (
   'active'
 );
 
+insert into scaler.ac05_query_specifications (
+  query_specification_id, fixture_case_id, searched_governance_statuses, force_no_match
+) values
+  ('a5700000-0000-0000-0000-000000000101', 'a5000000-0000-0000-0000-000000000101', array['approved'::scaler.governance_status], false),
+  ('a5700000-0000-0000-0000-000000000102', 'a5000000-0000-0000-0000-000000000102', array['approved'::scaler.governance_status], false),
+  ('a5700000-0000-0000-0000-000000000103', 'a5000000-0000-0000-0000-000000000103', array['approved'::scaler.governance_status], false),
+  ('a5700000-0000-0000-0000-000000000104', 'a5000000-0000-0000-0000-000000000104', array['approved'::scaler.governance_status], false),
+  ('a5700000-0000-0000-0000-000000000105', 'a5000000-0000-0000-0000-000000000105', array['approved'::scaler.governance_status], false),
+  ('a5700000-0000-0000-0000-000000000106', 'a5000000-0000-0000-0000-000000000106', array['candidate'::scaler.governance_status], false),
+  ('a5700000-0000-0000-0000-000000000107', 'a5000000-0000-0000-0000-000000000107', array['rejected'::scaler.governance_status], false),
+  ('a5700000-0000-0000-0000-000000000108', 'a5000000-0000-0000-0000-000000000108', array['approved'::scaler.governance_status], false),
+  ('a5700000-0000-0000-0000-000000000109', 'a5000000-0000-0000-0000-000000000109', array['approved'::scaler.governance_status], true),
+  ('a5700000-0000-0000-0000-000000000110', 'a5000000-0000-0000-0000-000000000110', array['approved'::scaler.governance_status, 'candidate'::scaler.governance_status, 'rejected'::scaler.governance_status], false);
+
+insert into scaler.ac05_query_terms (
+  query_term_id, query_specification_id, ordinal, atom_kind,
+  subject_ref, predicate, object_ref_text, epistemic_status,
+  governance_statuses, polarity_values, temporal_mode, require_human_tacit
+) values
+  ('a5710000-0000-0000-0000-000000000101', 'a5700000-0000-0000-0000-000000000101', 1, 'claim_revision',
+   'Scaler', 'uses_authoritative_store', null, null, array['approved'::scaler.governance_status], '{}', 'latest', false),
+  ('a5710000-0000-0000-0000-000000000102', 'a5700000-0000-0000-0000-000000000102', 1, 'relationship_assertion',
+   'Scaler', 'projects_to', null, null, array['approved'::scaler.governance_status], '{}', 'latest', false),
+  ('a5710000-0000-0000-0000-000000000103', 'a5700000-0000-0000-0000-000000000103', 1, 'claim_revision',
+   'Projection contradiction fixture', null, null, 'disputed', array['approved'::scaler.governance_status], array['support','oppose'], 'all', false),
+  ('a5710000-0000-0000-0000-000000000104', 'a5700000-0000-0000-0000-000000000104', 1, 'claim_revision',
+   'Missing relationship', 'has_truth_value', null, 'unknown', array['approved'::scaler.governance_status], '{}', 'latest', false),
+  ('a5710000-0000-0000-0000-000000000105', 'a5700000-0000-0000-0000-000000000105', 1, 'claim_revision',
+   'Scaler', 'uses_authoritative_store', null, null, array['approved'::scaler.governance_status], '{}', 'all', false),
+  ('a5710000-0000-0000-0000-000000000106', 'a5700000-0000-0000-0000-000000000106', 1, 'claim_revision',
+   'Candidate scope fixture', 'status', null, null, array['candidate'::scaler.governance_status], '{}', 'latest', false),
+  ('a5710000-0000-0000-0000-000000000107', 'a5700000-0000-0000-0000-000000000107', 1, 'claim_revision',
+   'Rejected scope fixture', 'status', null, null, array['rejected'::scaler.governance_status], '{}', 'latest', false),
+  ('a5710000-0000-0000-0000-000000000108', 'a5700000-0000-0000-0000-000000000108', 1, 'claim_revision',
+   'Risky exception', 'requires', null, null, array['approved'::scaler.governance_status], '{}', 'latest', true),
+  ('a5710000-0000-0000-0000-000000000109', 'a5700000-0000-0000-0000-000000000110', 1, 'claim_revision',
+   'Scaler', 'uses_authoritative_store', null, null, array['approved'::scaler.governance_status], '{}', 'latest', false),
+  ('a5710000-0000-0000-0000-000000000110', 'a5700000-0000-0000-0000-000000000110', 2, 'claim_revision',
+   'Candidate scope fixture', 'status', null, null, array['candidate'::scaler.governance_status], '{}', 'latest', false),
+  ('a5710000-0000-0000-0000-000000000111', 'a5700000-0000-0000-0000-000000000110', 3, 'claim_revision',
+   'Rejected scope fixture', 'status', null, null, array['rejected'::scaler.governance_status], '{}', 'latest', false);
+
 do $$
 declare
   fixture record;
@@ -128,16 +170,13 @@ begin
       'fixture_manifest_id', fixture.fixture_manifest_id,
       'graph_version_id', 'a0000000-0000-0000-0000-000000000007'
     );
-    searched_scope := jsonb_build_object(
+    select jsonb_build_object(
       'stable_key', fixture.stable_key,
       'graph_version_id', 'a0000000-0000-0000-0000-000000000007',
-      'governance_scope', case
-        when fixture.ordinal = 6 then jsonb_build_array('candidate')
-        when fixture.ordinal = 7 then jsonb_build_array('rejected')
-        when fixture.ordinal = 10 then jsonb_build_array('approved', 'candidate', 'rejected')
-        else jsonb_build_array('approved')
-      end
-    );
+      'governance_scope', to_jsonb(specification.searched_governance_statuses)
+    ) into strict searched_scope
+    from scaler.ac05_query_specifications specification
+    where specification.fixture_case_id = fixture.fixture_case_id;
 
     select
       count(*)::integer,
