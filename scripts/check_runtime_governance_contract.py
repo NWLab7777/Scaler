@@ -15,6 +15,7 @@ MIGRATIONS = (
 )
 EVIDENCE_MIGRATION = ROOT / "supabase/migrations/20260726020444_evidence_provenance_replacement.sql"
 ACCEPTANCE = ROOT / "tests/runtime_governance_acceptance.sql"
+PRODUCTION_BOOTSTRAP = ROOT / "supabase/seed_production_bootstrap.sql"
 EVIDENCE_SEED = ROOT / "supabase/seed_runtime_governance_evidence.sql"
 RUNNER = ROOT / "scripts/test_runtime_governance.sh"
 
@@ -25,7 +26,14 @@ def require(text: str, token: str, source: pathlib.Path) -> None:
 
 
 def main() -> int:
-    paths = (*MIGRATIONS, EVIDENCE_MIGRATION, ACCEPTANCE, EVIDENCE_SEED, RUNNER)
+    paths = (
+        *MIGRATIONS,
+        EVIDENCE_MIGRATION,
+        ACCEPTANCE,
+        PRODUCTION_BOOTSTRAP,
+        EVIDENCE_SEED,
+        RUNNER,
+    )
     files = {path: path.read_text(encoding="utf-8") for path in paths}
     for source in (*MIGRATIONS, ACCEPTANCE):
         if files[source].count("$$") % 2:
@@ -117,6 +125,25 @@ def main() -> int:
         "rollback;",
     ):
         require(files[ACCEPTANCE], token, ACCEPTANCE)
+
+    for token in (
+        "'Vernier CEO', 'ceo'",
+        "'Vernier CTO', 'cto'",
+        "'Vernier Security Lead', 'security_lead'",
+    ):
+        require(files[PRODUCTION_BOOTSTRAP], token, PRODUCTION_BOOTSTRAP)
+    for forbidden_token in (
+        "approval_votes",
+        "governance_transitions",
+        "production_restore_unknown_slot_decisions",
+        "dreaming_stage_transitions",
+        "fixture",
+    ):
+        if forbidden_token in files[PRODUCTION_BOOTSTRAP].lower():
+            raise AssertionError(
+                f"{PRODUCTION_BOOTSTRAP.relative_to(ROOT)} must not contain "
+                f"{forbidden_token!r}"
+            )
 
     for token in (
         "synthetic_acceptance",

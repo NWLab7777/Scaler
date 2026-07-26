@@ -14,6 +14,8 @@ This runbook separates implemented controls from production evidence. The accept
 
 The checked-in `seed_runtime_governance_evidence.sql` records the initial U02, U03, and U04 acceptance results as ineligible virtual evidence. Actual backup, recovery, and four-week Dreaming observations replace those three records later; they are never edited or relabeled in place.
 
+Production initialization uses `seed_production_bootstrap.sql` first. It creates only the three confirmed human role identities (CEO, CTO, and security lead) and contains no approval vote, governance transition, closure, promotion, or fixture result. The general `seed.sql` and every `seed_ac*.sql` file are acceptance fixtures and must not be applied to the production project.
+
 ## Deployment boundary
 
 The four `20260726` migrations are reviewed artifacts on `ai-development`. Applying them to the linked Supabase project, creating or restoring projects, enabling paid PITR, configuring external Storage backup, and starting production Dreaming remain explicit operator actions.
@@ -25,7 +27,7 @@ Before deployment:
 3. Run Supabase database security and performance advisors against the deployed schema.
 4. Confirm that every new table has RLS enabled and that no client role has direct writes. Application writes must use narrowly granted server-side functions or a controlled backend role.
 5. Record the deployed migration version and commit SHA as an operational artifact.
-6. Apply `seed_runtime_governance_evidence.sql` once to retain the initial acceptance evidence as explicitly ineligible lineage roots.
+6. Apply `seed_production_bootstrap.sql` once, then apply `seed_runtime_governance_evidence.sql` once to retain the initial acceptance evidence as explicitly ineligible lineage roots.
 
 ## U02 retention and backup
 
