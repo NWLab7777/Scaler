@@ -30,6 +30,14 @@ Before deployment:
 5. Record the deployed migration version and commit SHA as an operational artifact.
 6. Apply `seed_production_bootstrap.sql` once, then apply `seed_runtime_governance_evidence.sql` once to retain the initial acceptance evidence as explicitly ineligible lineage roots.
 
+## Database-owner trust boundary
+
+Scaler's RLS policies, constraints, and append-only triggers protect the ledger from application roles and controlled backend callers. They do not make a PostgreSQL schema owner untrusted. A schema owner can disable user triggers, drop constraints, or alter tables; this is a PostgreSQL administration capability rather than an application authorization path.
+
+For that reason, append-only means application-level immutability and accident prevention. Detection of schema-owner tampering requires evidence outside the database. `ledger_witness_anchors` records a canonical ledger hash, manifest hash, and independently retained provider receipt after CEO, CTO, and security approval of the exact payload. The external witness receipt is the trust anchor; the Scaler row is only its append-only local reference.
+
+No witness anchor is created by a seed. Creating the table and validation path is not evidence that an external witness exists, and it does not close U02, U03, or U04. Production must periodically publish canonical hashes to an independently controlled provider and verify the returned receipt before recording an anchor.
+
 ## U02 retention and backup
 
 U02 remains open until all of the following are observed in the deployed ledger:

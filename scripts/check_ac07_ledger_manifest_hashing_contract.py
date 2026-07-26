@@ -12,7 +12,7 @@ MIGRATION = ROOT / "supabase/migrations/202607250037_ac07_ledger_manifest_hashin
 SEED = ROOT / "supabase/seed_ac07_ledger_manifest_hashing.sql"
 ACCEPTANCE = ROOT / "tests/ac07_ledger_manifest_hashing_acceptance.sql"
 RUNNER = ROOT / "scripts/test_ac07_ledger_manifest_hashing.sh"
-EXPECTED_SCOPE_HASH = "41b028730cf70f3a1e484856de22773338806d1057545cb237f70fef8a46215b"
+EXPECTED_SCOPE_HASH = "3492468d02e82d9397f362b0160bded6fc0a8d05edf7da0d3b3c5cf433f3baa2"
 
 PROJECTION_TABLES = {
     "ac05_grounded_projection_atoms",
@@ -137,10 +137,12 @@ def main() -> int:
         "storage_backup_runs",
         "recovery_drill_runs",
         "dreaming_policy_versions",
+        "dreaming_target_boundaries",
         "dreaming_metric_windows",
         "dreaming_stage_transitions",
         "evidence_records",
         "evidence_environment_attestations",
+        "ledger_witness_anchors",
     }
     incorrectly_scoped = sorted(
         name for name in core_authoritative if scope_for(name, views) != "authoritative"
@@ -192,7 +194,7 @@ def main() -> int:
         require(files[ACCEPTANCE], token, ACCEPTANCE)
 
     for token in (
-        "supabase/migrations/*.sql",
+        "load_tracked_migrations",
         SEED.name,
         ACCEPTANCE.name,
         pathlib.Path(__file__).name,

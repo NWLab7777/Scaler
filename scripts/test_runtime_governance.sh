@@ -5,8 +5,8 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 python3 "${repo_root}/scripts/check_runtime_governance_contract.py"
 
-LC_ALL=C
-migration_files=("${repo_root}"/supabase/migrations/*.sql)
+source "${repo_root}/scripts/lib/tracked_migrations.sh"
+load_tracked_migrations "${repo_root}"
 sql_files=(
   "${migration_files[@]}"
   "${repo_root}/supabase/seed.sql"

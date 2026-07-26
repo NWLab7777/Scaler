@@ -20,12 +20,24 @@ AUTH_IDENTITY_MIGRATION = ROOT / "supabase/migrations/20260726043000_authenticat
 AUTH_OVERLAP_MIGRATION = ROOT / "supabase/migrations/20260726043100_actor_auth_binding_overlap_constraints.sql"
 ATTESTATION_BINDING_MIGRATION = ROOT / "supabase/migrations/20260726043200_attestation_approval_payload_binding.sql"
 ATTESTATION_TIMESTAMP_MIGRATION = ROOT / "supabase/migrations/20260726043300_attestation_timestamp_canonicalization.sql"
+AUDIT_REMEDIATION_MIGRATION = ROOT / "supabase/migrations/20260726050000_audit_remediation.sql"
 ACCEPTANCE = ROOT / "tests/runtime_governance_acceptance.sql"
 PRODUCTION_BOOTSTRAP = ROOT / "supabase/seed_production_bootstrap.sql"
 EVIDENCE_SEED = ROOT / "supabase/seed_runtime_governance_evidence.sql"
 SUPABASE_CONFIG = ROOT / "supabase/config.toml"
 RUNNER = ROOT / "scripts/test_runtime_governance.sh"
 AUTH_CONCURRENCY_RUNNER = ROOT / "scripts/test_auth_binding_concurrency.sh"
+TRACKED_MIGRATIONS_HELPER = ROOT / "scripts/lib/tracked_migrations.sh"
+TRACKED_MIGRATION_RUNNERS = tuple(
+    ROOT / path
+    for path in (
+        "scripts/test_runtime_governance.sh",
+        "scripts/test_ac07_ledger_manifest_hashing.sh",
+        "scripts/test_ac07_okf_markdown_export.sh",
+        "scripts/test_ac07_portable_restore.sh",
+        "scripts/test_ac07_production_restore_policy.sh",
+    )
+)
 
 
 def require(text: str, token: str, source: pathlib.Path) -> None:
@@ -43,12 +55,15 @@ def main() -> int:
         AUTH_OVERLAP_MIGRATION,
         ATTESTATION_BINDING_MIGRATION,
         ATTESTATION_TIMESTAMP_MIGRATION,
+        AUDIT_REMEDIATION_MIGRATION,
         ACCEPTANCE,
         PRODUCTION_BOOTSTRAP,
         EVIDENCE_SEED,
         SUPABASE_CONFIG,
         RUNNER,
         AUTH_CONCURRENCY_RUNNER,
+        TRACKED_MIGRATIONS_HELPER,
+        *TRACKED_MIGRATION_RUNNERS,
     )
     files = {path: path.read_text(encoding="utf-8") for path in paths}
     for source in (
@@ -60,6 +75,7 @@ def main() -> int:
         AUTH_OVERLAP_MIGRATION,
         ATTESTATION_BINDING_MIGRATION,
         ATTESTATION_TIMESTAMP_MIGRATION,
+        AUDIT_REMEDIATION_MIGRATION,
         ACCEPTANCE,
     ):
         if files[source].count("$$") % 2:
@@ -214,6 +230,43 @@ def main() -> int:
         )
 
     for token in (
+        "add column approver_actor_kind_snapshot",
+        "create trigger actors_reject_mutation",
+        "create function scaler.knowledge_transition_approved",
+        "create function scaler.validate_approved_knowledge_binding",
+        "claim_revisions_approved_transition_shape",
+        "relationship_assertions_approved_transition_shape",
+        "plan_option_revisions_approved_transition_shape",
+        "create view scaler.approved_current_claim_revisions",
+        "create table scaler.dreaming_target_boundaries",
+        "Dreaming proposal metadata differs from the authoritative target boundary or risk ledger",
+        "create table scaler.ledger_witness_anchors",
+        "schema owner can disable triggers",
+        "alter view scaler.claim_revision_history set (security_invoker = true)",
+        "revoke all on all functions in schema scaler from public",
+    ):
+        require(
+            files[AUDIT_REMEDIATION_MIGRATION],
+            token,
+            AUDIT_REMEDIATION_MIGRATION,
+        )
+
+    helper_text = files[TRACKED_MIGRATIONS_HELPER]
+    for token in (
+        "git -C \"${repo_root}\" ls-files 'supabase/migrations/*.sql'",
+        "! -name '* 2.sql'",
+        "No canonical migration files were found.",
+    ):
+        require(helper_text, token, TRACKED_MIGRATIONS_HELPER)
+    for runner_path in TRACKED_MIGRATION_RUNNERS:
+        runner_text = files[runner_path]
+        require(runner_text, "load_tracked_migrations", runner_path)
+        if 'migration_files=("${repo_root}"/supabase/migrations/*.sql)' in runner_text:
+            raise AssertionError(
+                f"{runner_path.relative_to(ROOT)} still expands filesystem migrations"
+            )
+
+    for token in (
         "one representative approval incorrectly satisfied a restore request",
         "one-time restore staging approval was reusable",
         "expired production restore request was executable",
@@ -229,6 +282,12 @@ def main() -> int:
         "post-vote initial attestation substitution was accepted",
         "attestation payload hash changed across TimeZone",
         "caller-supplied approval actor bypassed Supabase Auth binding",
+        "Dreaming accepted caller-supplied metadata that contradicted the risk ledger",
+        "audit remediation did not reject all four identity and unbound-approval attacks",
+        "approved-current projection omitted the exact governed ClaimRevision",
+        "ApprovalVote did not retain canonical human actor snapshots",
+        "registry.relation_scope = 'authoritative'",
+        "relation.relkind in ('r', 'p')",
         "externally_attested_cutovers",
         "'PASS' as runtime_governance",
         "rollback;",
@@ -289,7 +348,7 @@ def main() -> int:
         require(files[EVIDENCE_SEED], expected_hash, EVIDENCE_SEED)
 
     for token in (
-        "supabase/migrations/*.sql",
+        "load_tracked_migrations",
         "seed_ac07_production_restore_policy.sql",
         EVIDENCE_SEED.name,
         ACCEPTANCE.name,

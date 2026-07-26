@@ -73,7 +73,7 @@ def main() -> int:
         require(files[ACCEPTANCE], token, ACCEPTANCE)
 
     for token in (
-        "supabase/migrations/*.sql",
+        "load_tracked_migrations",
         SEED.name,
         ACCEPTANCE.name,
         pathlib.Path(__file__).name,

@@ -733,6 +733,37 @@ insert into scaler.dreaming_policy_versions values (
   '2026-05-31T00:10:00Z', '00000000-0000-0000-0000-000000000002', null
 );
 
+insert into scaler.dreaming_target_boundaries
+select
+  scaler.fixture_uuid('dreaming-boundary:' || ordinal),
+  'Candidate:' || ordinal, 'derived_candidate', 40, false, false,
+  array['20000000-0000-0000-0000-000000000001'::uuid],
+  '2026-05-31T00:20:00Z', '2026-05-31T00:21:00Z',
+  '00000000-0000-0000-0000-000000000003', null,
+  'Acceptance target boundary derived from immutable source evidence.'
+from generate_series(1, 50) ordinal;
+
+insert into scaler.dreaming_target_boundaries values
+  ('d4200000-0000-0000-0000-000000000001', 'Candidate:D1',
+   'derived_candidate', 60, false, false,
+   array['20000000-0000-0000-0000-000000000001'::uuid],
+   '2026-05-31T00:20:00Z', '2026-05-31T00:21:00Z',
+   '00000000-0000-0000-0000-000000000003', null,
+   'Acceptance D1 target boundary.'),
+  ('d4200000-0000-0000-0000-000000000002', 'Candidate:risky',
+   'derived_candidate', 40, false, false,
+   array['20000000-0000-0000-0000-000000000001'::uuid],
+   '2026-05-31T00:20:00Z', '2026-05-31T00:21:00Z',
+   '00000000-0000-0000-0000-000000000003', null,
+   'Acceptance risk-ledger mismatch target.');
+
+insert into scaler.risk_flags values (
+  'd4210000-0000-0000-0000-000000000001', 'Candidate:risky',
+  'confidentiality', 'local', '2026-05-31T00:22:00Z', null,
+  '00000000-0000-0000-0000-000000000003',
+  array['20000000-0000-0000-0000-000000000001'::uuid], null, null
+);
+
 insert into scaler.dreaming_runtime_runs
 select scaler.fixture_uuid('dreaming-run:' || ordinal),
   'd4100000-0000-0000-0000-000000000001', 'shadow', 'production',
@@ -741,6 +772,28 @@ select scaler.fixture_uuid('dreaming-run:' || ordinal),
   '00000000-0000-0000-0000-000000000010', 'succeeded',
   encode(extensions.digest(convert_to('dreaming-run:' || ordinal, 'UTF8'), 'sha256'), 'hex')
 from generate_series(1, 8) ordinal;
+
+do $$
+declare
+  rejected boolean := false;
+begin
+  begin
+    insert into scaler.dreaming_proposed_actions values (
+      'd4220000-0000-0000-0000-000000000001',
+      scaler.fixture_uuid('dreaming-run:1'), 'trim_redundant_projection',
+      'Candidate:risky', 'derived_candidate', 40,
+      false, false, false, false, false, true,
+      'HOLD', false, 0, repeat('9', 64), '2026-06-04T00:06:30Z',
+      'Caller falsely reports that the confidential target is safe.'
+    );
+  exception when sqlstate '22000' then
+    rejected := true;
+  end;
+  if not rejected then
+    raise exception 'Dreaming accepted caller-supplied metadata that contradicted the risk ledger';
+  end if;
+end;
+$$;
 
 insert into scaler.dreaming_proposed_actions
 select scaler.fixture_uuid('dreaming-action:' || ordinal),
@@ -901,7 +954,7 @@ begin
     insert into scaler.dreaming_proposed_actions values (
       'd4410000-0000-0000-0000-000000000003',
       'd4400000-0000-0000-0000-000000000001', 'normalize_derived_metadata',
-      'Official:mutation', 'derived_candidate', 60, false, false, false, false, false,
+      'Candidate:D1', 'derived_candidate', 60, false, false, false, false, false,
       true, 'REPAIR', true, 1, repeat('2', 64), '2026-07-26T02:45:31Z',
       'Official mutation count must stay zero.'
     );
@@ -1026,64 +1079,185 @@ select set_config('scaler.acceptance_actor_binding_mode', 'fixture', true);
 
 do $$
 declare
-  runtime_tables text[] := array[
-    'actor_auth_bindings',
-    'production_restore_requests', 'production_restore_request_approvals',
-    'production_restore_executions', 'production_restore_cutover_authorizations',
-    'production_restore_cutover_executions',
-    'retention_policy_versions', 'retention_rules',
-    'legal_holds', 'storage_backup_policy_versions', 'storage_backup_runs',
-    'u02_closure_evidence', 'recovery_objective_versions', 'recovery_drill_runs',
-    'recovery_closure_evidence', 'dreaming_policy_versions', 'dreaming_runtime_runs',
-    'dreaming_proposed_actions', 'dreaming_human_reviews',
-    'dreaming_rollback_attempts', 'dreaming_metric_windows', 'dreaming_stage_transitions',
-    'evidence_records', 'evidence_environment_attestations'
-  ];
+  rejection_count integer := 0;
+begin
+  begin
+    update scaler.actors
+    set actor_kind = 'human', human_sponsor_actor_id = null
+    where actor_id = '00000000-0000-0000-0000-000000000010';
+  exception when sqlstate '55000' then
+    rejection_count := rejection_count + 1;
+  end;
+
+  insert into scaler.claims values (
+    'e6000000-0000-0000-0000-000000000001',
+    'Audit remediation', 'requires', '"governed approval binding"'::jsonb,
+    '2026-07-26T04:00:00Z'
+  );
+  begin
+    insert into scaler.claim_revisions (
+      claim_revision_id, claim_id, revision, content, epistemic_status,
+      governance_status, source_revision_refs, source_span_refs, observed_at,
+      valid_from, created_by_actor_id, supersedes_claim_revision_id,
+      approved_transition_id
+    ) values (
+      'e6000000-0000-0000-0000-000000000002',
+      'e6000000-0000-0000-0000-000000000001', 1,
+      '{"statement":"This unbound approved row must be rejected."}',
+      'observed', 'approved',
+      array['20000000-0000-0000-0000-000000000001'::uuid],
+      array['60000000-0000-0000-0000-000000000001'::uuid],
+      '2026-07-26T04:00:00Z', '2026-07-26T04:01:00Z',
+      '00000000-0000-0000-0000-000000000003', null, null
+    );
+  exception when sqlstate '42501' then
+    rejection_count := rejection_count + 1;
+  end;
+
+  begin
+    insert into scaler.relationship_assertions (
+      relationship_assertion_id, relationship_lineage_id, revision,
+      from_ref, predicate, to_ref, epistemic_status, governance_status,
+      source_revision_refs, source_span_refs, observed_at, valid_from,
+      supersedes_relationship_assertion_id, approved_transition_id
+    ) values (
+      'e6000000-0000-0000-0000-000000000003',
+      'e6000000-0000-0000-0000-000000000004', 1,
+      'Audit', 'attempts', 'UngovernedRelationship', 'observed', 'approved',
+      array['20000000-0000-0000-0000-000000000001'::uuid],
+      array['60000000-0000-0000-0000-000000000001'::uuid],
+      '2026-07-26T04:00:00Z', '2026-07-26T04:01:00Z', null, null
+    );
+  exception when sqlstate '42501' then
+    rejection_count := rejection_count + 1;
+  end;
+
+  insert into scaler.decision_sets values (
+    'e6000000-0000-0000-0000-000000000005',
+    'Can an ungoverned plan become approved?',
+    '00000000-0000-0000-0000-000000000002', 'open',
+    '2026-07-26T04:00:00Z'
+  );
+  insert into scaler.plan_options values (
+    'e6000000-0000-0000-0000-000000000006',
+    'e6000000-0000-0000-0000-000000000005', 'audit-option',
+    '00000000-0000-0000-0000-000000000002', '2026-07-26T04:00:00Z'
+  );
+  begin
+    insert into scaler.plan_option_revisions (
+      option_revision_id, option_id, revision, thesis, process,
+      expected_outcomes, evidence_refs, epistemic_status, governance_status,
+      valid_from, created_at, created_by_actor_id,
+      supersedes_option_revision_id, approved_transition_id
+    ) values (
+      'e6000000-0000-0000-0000-000000000007',
+      'e6000000-0000-0000-0000-000000000006', 1,
+      'Ungoverned plan', '{}', '{}',
+      array['20000000-0000-0000-0000-000000000001'::uuid],
+      'observed', 'approved', '2026-07-26T04:01:00Z',
+      '2026-07-26T04:00:30Z',
+      '00000000-0000-0000-0000-000000000002', null, null
+    );
+  exception when sqlstate '42501' then
+    rejection_count := rejection_count + 1;
+  end;
+
+  if rejection_count <> 4 then
+    raise exception 'audit remediation did not reject all four identity and unbound-approval attacks';
+  end if;
+end;
+$$;
+
+insert into scaler.governance_transitions values (
+  'e6100000-0000-0000-0000-000000000001',
+  'ClaimRevision:e6100000-0000-0000-0000-000000000002',
+  'candidate', 'approved',
+  '00000000-0000-0000-0000-000000000003',
+  '00000000-0000-0000-0000-000000000001',
+  'e6100000-0000-0000-0000-000000000010',
+  '2026-07-26T04:09:00Z', '2026-07-26T04:10:00Z',
+  'Jointly approve the exact audit-remediation ClaimRevision.', 'PASS'
+);
+insert into scaler.approval_votes (
+  approval_vote_id, transition_id, approver_actor_id, approver_role,
+  outcome, satisfies_requirement_keys, decided_at, rationale
+) values
+  ('e6110000-0000-0000-0000-000000000001',
+   'e6100000-0000-0000-0000-000000000001',
+   '00000000-0000-0000-0000-000000000001', 'forged-role',
+   'approve', array['ceo'], '2026-07-26T04:09:20Z', 'CEO approval.'),
+  ('e6110000-0000-0000-0000-000000000002',
+   'e6100000-0000-0000-0000-000000000001',
+   '00000000-0000-0000-0000-000000000002', 'forged-role',
+   'approve', array['cto'], '2026-07-26T04:09:30Z', 'CTO approval.');
+insert into scaler.claims values (
+  'e6100000-0000-0000-0000-000000000003',
+  'Audit remediation', 'binds', '"official knowledge to approval"'::jsonb,
+  '2026-07-26T04:09:00Z'
+);
+insert into scaler.claim_revisions (
+  claim_revision_id, claim_id, revision, content, epistemic_status,
+  governance_status, source_revision_refs, source_span_refs, observed_at,
+  valid_from, created_by_actor_id, supersedes_claim_revision_id,
+  approved_transition_id
+) values (
+  'e6100000-0000-0000-0000-000000000002',
+  'e6100000-0000-0000-0000-000000000003', 1,
+  '{"statement":"Official knowledge is bound to a joint approval."}',
+  'observed', 'approved',
+  array['20000000-0000-0000-0000-000000000001'::uuid],
+  array['60000000-0000-0000-0000-000000000001'::uuid],
+  '2026-07-26T04:09:00Z', '2026-07-26T04:10:00Z',
+  '00000000-0000-0000-0000-000000000003', null,
+  'e6100000-0000-0000-0000-000000000001'
+);
+
+do $$
+begin
+  if (select count(*) from scaler.approved_current_claim_revisions
+      where claim_revision_id = 'e6100000-0000-0000-0000-000000000002') <> 1 then
+    raise exception 'approved-current projection omitted the exact governed ClaimRevision';
+  end if;
+  if exists (
+    select 1 from scaler.approval_votes
+    where transition_id = 'e6100000-0000-0000-0000-000000000001'
+      and (approver_actor_kind_snapshot <> 'human'
+        or approver_role not in ('ceo', 'cto'))
+  ) then
+    raise exception 'ApprovalVote did not retain canonical human actor snapshots';
+  end if;
+end;
+$$;
+
+do $$
+declare
   missing_rls integer;
   public_table_access integer;
   public_definer_execution integer;
   missing_fk_indexes integer;
   missing_append_only integer;
+  missing_append_only_relations text[];
 begin
   select count(*) into missing_rls
   from pg_class relation
   join pg_namespace namespace on namespace.oid = relation.relnamespace
   where namespace.nspname = 'scaler'
-    and relation.relname = any(runtime_tables)
+    and relation.relkind in ('r', 'p')
     and not relation.relrowsecurity;
   select count(*) into public_table_access
-  from unnest(runtime_tables) runtime_table(name)
-  where has_table_privilege(
-    'public', format('scaler.%I', runtime_table.name),
-    'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'
-  );
+  from pg_class relation
+  join pg_namespace namespace on namespace.oid = relation.relnamespace
+  where namespace.nspname = 'scaler'
+    and relation.relkind in ('r', 'p')
+    and has_table_privilege(
+      'public', relation.oid,
+      'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'
+    );
   select count(*) into public_definer_execution
   from pg_proc procedure
   join pg_namespace namespace on namespace.oid = procedure.pronamespace
   where namespace.nspname = 'scaler'
     and procedure.prosecdef
-    and procedure.proname = any(array[
-      'governed_transition_approved', 'validate_production_restore_unknown_slot_decision',
-      'validate_production_restore_request', 'validate_production_restore_request_approval',
-      'production_restore_request_approved', 'stage_production_restore_request',
-      'execute_production_restore_request',
-      'validate_production_restore_cutover_authorization',
-      'validate_production_restore_cutover_execution',
-      'validate_retention_policy_version', 'validate_storage_backup_policy_version',
-      'validate_legal_hold', 'u02_closure_evidence_hash', 'validate_u02_closure_evidence',
-      'validate_recovery_objective_version', 'validate_recovery_drill_run',
-      'recovery_closure_evidence_hash', 'validate_recovery_closure_evidence',
-      'validate_dreaming_policy_version', 'dreaming_stage_gate_outcome',
-      'current_dreaming_stage', 'validate_dreaming_runtime_run',
-      'validate_dreaming_proposed_action', 'validate_dreaming_human_review',
-      'validate_dreaming_metric_window', 'validate_dreaming_stage_transition'
-      , 'validate_evidence_record', 'validate_evidence_environment_attestation',
-      'require_evidence_environment_attestation', 'current_governance_evidence_exists',
-      'require_unknown_slot_governance_evidence',
-      'require_dreaming_stage_governance_evidence',
-      'validate_actor_auth_binding', 'current_request_auth_subject',
-      'require_request_actor_binding', 'validate_authenticated_actor_write'
-    ])
     and has_function_privilege('public', procedure.oid, 'EXECUTE');
   select count(*) into missing_fk_indexes
   from pg_constraint constraint_definition
@@ -1091,24 +1265,37 @@ begin
   join pg_namespace namespace on namespace.oid = relation.relnamespace
   where constraint_definition.contype = 'f'
     and namespace.nspname = 'scaler'
-    and relation.relname = any(runtime_tables)
+    and relation.relname in (
+      'approval_votes', 'claim_revisions', 'relationship_assertions',
+      'plan_option_revisions', 'dreaming_target_boundaries',
+      'ledger_witness_anchors'
+    )
     and not exists (
       select 1 from pg_index index_definition
       where index_definition.indrelid = constraint_definition.conrelid
         and index_definition.indisvalid
         and constraint_definition.conkey <@ index_definition.indkey::smallint[]
     );
-  select count(*) into missing_append_only
-  from unnest(runtime_tables) runtime_table(name)
-  where not exists (
+  select count(*), coalesce(array_agg(registry.relation_name order by registry.relation_name), '{}')
+    into missing_append_only, missing_append_only_relations
+  from scaler.export_relation_registry registry
+  join pg_class relation on relation.relname = registry.relation_name
+  join pg_namespace namespace on namespace.oid = relation.relnamespace
+  where registry.relation_scope = 'authoritative'
+    and namespace.nspname = 'scaler'
+    and relation.relkind in ('r', 'p')
+    and registry.relation_name not in (
+      'approval_targets', 'critical_errors', 'ingestion_runs', 'sources',
+      'structure_definitions'
+    )
+    and not exists (
     select 1
     from pg_trigger trigger_definition
-    join pg_class relation on relation.oid = trigger_definition.tgrelid
-    join pg_namespace namespace on namespace.oid = relation.relnamespace
-    where namespace.nspname = 'scaler'
-      and relation.relname = runtime_table.name
+    where trigger_definition.tgrelid = relation.oid
       and not trigger_definition.tgisinternal
-      and trigger_definition.tgname like '%reject_mutation'
+      and (trigger_definition.tgtype & 2) = 2
+      and (trigger_definition.tgtype & 8) = 8
+      and (trigger_definition.tgtype & 16) = 16
   );
   perform scaler.validate_export_relation_registry();
   if missing_rls <> 0
@@ -1116,9 +1303,9 @@ begin
      or public_definer_execution <> 0
      or missing_fk_indexes <> 0
      or missing_append_only <> 0 then
-    raise exception 'runtime security audit failed: rls=% public_tables=% public_definers=% fk_indexes=% append_only=%',
+    raise exception 'runtime security audit failed: rls=% public_tables=% public_definers=% fk_indexes=% append_only=% relations=%',
       missing_rls, public_table_access, public_definer_execution,
-      missing_fk_indexes, missing_append_only;
+      missing_fk_indexes, missing_append_only, missing_append_only_relations;
   end if;
   if (select count(*) from scaler.evidence_records) <> 6
      or (select count(*) from scaler.evidence_records

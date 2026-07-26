@@ -1,18 +1,21 @@
 # Scaler
 ### For Onboarding
-Vernier 내부 직원들을 위한 공통 지식 그래프 서비스입니다.
-모든 이가 하나의 청사진을 볼 수 있게끔 도와주는 역할이 돋보입니다.
-추후 기능에 대한 자세한 정리가 진행될 예정이니, 그때 만나요 😘😘
+Vernier 구성원이 하나의 청사진을 공유하기 위한 지식 그래프 서비스의
+PostgreSQL 거버넌스 코어입니다.
 
-Scaler is Vernier's private knowledge control ledger. Supabase-managed PostgreSQL is authoritative for identities, provenance, state, policy, and artifact metadata. Immutable source bytes use the private `knowledge-artifacts-private` Supabase Storage bucket; UI, search, vector, MCP, summary, and OKF Markdown outputs are rebuildable projections.
+Scaler currently contains Vernier's schema-first private knowledge-control ledger and its acceptance harness. Supabase-managed PostgreSQL is authoritative for identities, provenance, state, policy, and artifact metadata. The private `knowledge-artifacts-private` Supabase Storage bucket exists, but this repository does not yet contain a client that uploads or reads source bytes. UI, search, vector, MCP, Notion, Discord, and Storage application clients are not implemented here; their future outputs remain rebuildable projections or external integrations.
 
-## Implemented scope
+## Reality boundary
 
-This branch implements AC01 source-grounded capture, AC02.1 approval lifecycle enforcement, AC02.2 MCP capability gating, AC02.3.1 Notion connector authorization, AC02.3.2 combined fixture registry validation, AC03 governed-evaluation lifecycle increments, AC04 temporal graph evolution, the AC04 fixture-manifest contract, AC04 StructureDefinition lifecycle gates, and AC05 authorized grounded retrieval and projection:
+The claims below describe database schemas, deterministic fixture declarations, and PostgreSQL acceptance transactions. They do not claim a running end-user service, a live MCP server, live Notion or Discord traffic, production source ingestion, production recovery drills, or four weeks of observed Dreaming behavior. Acceptance seeds use generated source records and judgments, and every advertised acceptance runner ends with `ROLLBACK` or destroys its disposable database.
+
+## Implemented schema and acceptance scope
+
+This branch implements and tests the database contracts for AC01 source-grounded capture, AC02.1 approval lifecycle enforcement, AC02.2 MCP capability modeling, AC02.3.1 Notion connector authorization modeling, AC02.3.2 combined fixture registry validation, AC03 governed-evaluation lifecycle increments, AC04 temporal graph evolution, the AC04 fixture-manifest contract, AC04 StructureDefinition lifecycle gates, and AC05 authorized grounded retrieval and projection:
 
 - an exact, registered 20-case corpus (`blueprint=5`, `decision=4`, `disagreement=3`, `operational=6`, `tacit=2`);
-- one successful ingestion, immutable `SourceRevision`, typed bounded `SourceSpan`, schema-valid candidate extraction, and provenance lineage per case;
-- content-addressed private Storage metadata and append-only PostgreSQL guards;
+- one successful synthetic fixture ingestion, immutable `SourceRevision`, typed bounded `SourceSpan`, schema-valid candidate extraction, and provenance lineage per case; no external connector executes this ingestion;
+- content-addressed private Storage metadata locators and append-only PostgreSQL guards; source-byte transfer is not implemented;
 - separate human-attributed tacit records and AI interpretation candidates, with no promotion;
 - an independently declared two-fixture tacit policy contract that retains both Actor attributions and sharing scopes, matches manifest counts/hashes/statuses, and observes candidate-only enforcement;
 - an immutable resulting `GraphVersion` and exact manifest-versus-execution checks;

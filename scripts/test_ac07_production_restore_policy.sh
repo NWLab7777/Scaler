@@ -9,8 +9,8 @@ python3 "${repo_root}/scripts/check_ac07_ledger_manifest_hashing_contract.py"
 python3 "${repo_root}/scripts/check_ac07_portable_restore_contract.py"
 python3 "${repo_root}/scripts/check_ac07_production_restore_policy_contract.py"
 
-LC_ALL=C
-migration_files=("${repo_root}"/supabase/migrations/*.sql)
+source "${repo_root}/scripts/lib/tracked_migrations.sh"
+load_tracked_migrations "${repo_root}"
 sql_files=(
   "${migration_files[@]}"
   "${repo_root}/supabase/seed.sql"
