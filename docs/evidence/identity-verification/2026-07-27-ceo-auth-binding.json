@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "evidence_type": "auth_identity_witness",
+  "observed_at": "2026-07-26T16:25:31Z",
+  "supabase_project_ref": "hdqqfodlmiratsgohaft",
+  "actor_id": "00000000-0000-0000-0000-000000000001",
+  "actor_role": "ceo",
+  "auth_user_id_sha256": "be7aba427594e8c3b8d6d175aa979cba4b29bf51e99eb9ee08062f25203272e4",
+  "verified_by_actor_id": "00000000-0000-0000-0000-000000000003",
+  "verifier_role": "security_lead",
+  "witness_actor_id": "00000000-0000-0000-0000-000000000002",
+  "witness_role": "cto",
+  "verification_basis": "security_lead_confirmation_reported_by_cto",
+  "auth_checks": {
+    "matching_auth_users": 1,
+    "invitation_recorded": true,
+    "email_confirmed": true,
+    "password_present": true,
+    "sign_in_observed": true,
+    "current_sessions": 0,
+    "unrevoked_refresh_tokens": 0,
+    "current_security_lead_bindings": 1,
+    "existing_ceo_actor_auth_bindings": 0,
+    "existing_auth_subject_bindings": 0,
+    "current_ceo_capability_grants": 0
+  },
+  "binding_window": {
+    "valid_from": "2026-07-26T16:25:31Z",
+    "valid_until": "2027-01-22T16:25:31Z"
+  },
+  "source_evidence_refs": [
+    "docs/evidence/2026-07-26-security-lead-auth-binding.md",
+    "docs/evidence/2026-07-27-cto-auth-binding.md",
+    "docs/runtime-governance.md"
+  ],
+  "contains_pii_or_credentials": false
+}

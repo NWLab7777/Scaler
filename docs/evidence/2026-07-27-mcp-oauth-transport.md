@@ -70,12 +70,14 @@ knowledge-query claim.
 
 - The CTO Auth subject now has one current, security-lead-verified production
   `actor_auth_bindings` row. See `2026-07-27-cto-auth-binding.md`.
+- The CEO Auth subject now also has one current, security-lead-verified
+  production binding. See `2026-07-27-ceo-auth-binding.md`.
 - No governed production `approved_current` query capability grant was added.
 - A post-binding production call now reaches and is denied by the separate
   `no active governed query grant` boundary instead of the identity boundary.
-- A CTO-owned query grant requires CEO cross-approval. CEO onboarding can be
-  postponed while transport is tested, but an authenticated knowledge-query
-  success cannot be authorized until that gate exists.
+- A CTO-owned query grant requires CEO cross-approval. The CEO identity is now
+  bound, but the CEO must still authenticate and approve the exact governed
+  grant transition before an authenticated knowledge query can succeed.
 - Official-knowledge promotion remains human-approved only. This work added no
   approval, mutation, restore, Dreaming, or Notion-ingestion authority.
 
