@@ -11,6 +11,7 @@ ACL_MIGRATION = ROOT / "supabase/migrations/20260726113750_restrict_runtime_rpc_
 SESSION_MIGRATION = ROOT / "supabase/migrations/20260726123455_enforce_runtime_session_presence.sql"
 MCP = ROOT / "supabase/functions/scaler-mcp/index.ts"
 COLLECTOR = ROOT / "supabase/functions/notion-collector/index.ts"
+ONBOARDING = ROOT / "supabase/functions/auth-onboarding/index.ts"
 CONFIG = ROOT / "supabase/config.toml"
 
 
@@ -22,7 +23,15 @@ def require(text: str, token: str, source: pathlib.Path) -> None:
 def main() -> int:
     files = {
         path: path.read_text(encoding="utf-8")
-        for path in (MIGRATION, ACL_MIGRATION, SESSION_MIGRATION, MCP, COLLECTOR, CONFIG)
+        for path in (
+            MIGRATION,
+            ACL_MIGRATION,
+            SESSION_MIGRATION,
+            MCP,
+            COLLECTOR,
+            ONBOARDING,
+            CONFIG,
+        )
     }
     if files[MIGRATION].count("$$") % 2:
         raise AssertionError("runtime API migration has unbalanced dollar quotes")
@@ -84,8 +93,27 @@ def main() -> int:
     ):
         require(files[COLLECTOR], token, COLLECTOR)
 
+    for token in (
+        'const flowType = fragment.get("type")',
+        'flowType === "invite"',
+        'window.history.replaceState(',
+        '"/auth/v1/user"',
+        '"/auth/v1/logout?scope=local"',
+        '"cache-control": "no-store, max-age=0"',
+        "script-src 'self';",
+        '"referrer-policy": "no-referrer"',
+        'request.method !== "GET" && request.method !== "HEAD"',
+    ):
+        require(files[ONBOARDING], token, ONBOARDING)
+    for forbidden in ("localStorage", "sessionStorage", "console.log"):
+        if forbidden in files[ONBOARDING]:
+            raise AssertionError(
+                f"{ONBOARDING.relative_to(ROOT)} must not use {forbidden}"
+            )
+
     require(files[CONFIG], "[functions.scaler-mcp]", CONFIG)
     require(files[CONFIG], "[functions.notion-collector]", CONFIG)
+    require(files[CONFIG], "[functions.auth-onboarding]", CONFIG)
 
     print(
         "Runtime API contract preflight PASS: auth=bound-human query=approved-current "
