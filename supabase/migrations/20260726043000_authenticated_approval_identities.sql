@@ -1,7 +1,5 @@
 set search_path = scaler, public, extensions;
 
-create extension if not exists btree_gist with schema extensions;
-
 create table scaler.actor_auth_bindings (
   actor_auth_binding_id uuid primary key,
   actor_id uuid not null references scaler.actors (actor_id),
@@ -18,15 +16,7 @@ create table scaler.actor_auth_bindings (
   rationale text not null check (btrim(rationale) <> ''),
   check (valid_until > valid_from),
   check (valid_until <= valid_from + interval '366 days'),
-  unique (auth_user_id, valid_from),
-  constraint actor_auth_bindings_actor_window_excl exclude using gist (
-    actor_id with =,
-    tstzrange(valid_from, valid_until, '[)') with &&
-  ),
-  constraint actor_auth_bindings_auth_user_window_excl exclude using gist (
-    auth_user_id with =,
-    tstzrange(valid_from, valid_until, '[)') with &&
-  )
+  unique (auth_user_id, valid_from)
 );
 
 create index actor_auth_bindings_actor_window_idx

@@ -17,6 +17,7 @@ EVIDENCE_MIGRATION = ROOT / "supabase/migrations/20260726020444_evidence_provena
 ATTESTATION_MIGRATION = ROOT / "supabase/migrations/20260726042552_observed_environment_attestation.sql"
 CUTOVER_MIGRATION = ROOT / "supabase/migrations/20260726042604_production_restore_cutover.sql"
 AUTH_IDENTITY_MIGRATION = ROOT / "supabase/migrations/20260726043000_authenticated_approval_identities.sql"
+AUTH_OVERLAP_MIGRATION = ROOT / "supabase/migrations/20260726043100_actor_auth_binding_overlap_constraints.sql"
 ACCEPTANCE = ROOT / "tests/runtime_governance_acceptance.sql"
 PRODUCTION_BOOTSTRAP = ROOT / "supabase/seed_production_bootstrap.sql"
 EVIDENCE_SEED = ROOT / "supabase/seed_runtime_governance_evidence.sql"
@@ -37,6 +38,7 @@ def main() -> int:
         ATTESTATION_MIGRATION,
         CUTOVER_MIGRATION,
         AUTH_IDENTITY_MIGRATION,
+        AUTH_OVERLAP_MIGRATION,
         ACCEPTANCE,
         PRODUCTION_BOOTSTRAP,
         EVIDENCE_SEED,
@@ -51,6 +53,7 @@ def main() -> int:
         ATTESTATION_MIGRATION,
         CUTOVER_MIGRATION,
         AUTH_IDENTITY_MIGRATION,
+        AUTH_OVERLAP_MIGRATION,
         ACCEPTANCE,
     ):
         if files[source].count("$$") % 2:
@@ -155,9 +158,6 @@ def main() -> int:
 
     for token in (
         "create table scaler.actor_auth_bindings",
-        "create extension if not exists btree_gist",
-        "actor_auth_bindings_actor_window_excl exclude using gist",
-        "actor_auth_bindings_auth_user_window_excl exclude using gist",
         "references auth.users (id) on delete restrict",
         "create function scaler.current_request_auth_subject",
         "create function scaler.require_request_actor_binding",
@@ -172,6 +172,15 @@ def main() -> int:
         "revoke all on scaler.actor_auth_bindings from public",
     ):
         require(files[AUTH_IDENTITY_MIGRATION], token, AUTH_IDENTITY_MIGRATION)
+
+    for token in (
+        "create extension if not exists btree_gist",
+        "alter table scaler.actor_auth_bindings",
+        "actor_auth_bindings_actor_window_excl exclude using gist",
+        "actor_auth_bindings_auth_user_window_excl exclude using gist",
+        "Forward migration: serializes concurrent binding windows",
+    ):
+        require(files[AUTH_OVERLAP_MIGRATION], token, AUTH_OVERLAP_MIGRATION)
 
     for token in (
         "one representative approval incorrectly satisfied a restore request",
@@ -259,6 +268,7 @@ def main() -> int:
         "first transaction did not reach its uncommitted insert",
         "kill -0",
         "copy (select '') to program",
+        "Forward auth-binding overlap migration PASS",
         "actor_auth_bindings_actor_window_excl",
         "actor_auth_bindings_auth_user_window_excl",
         "overlapping concurrent binding was accepted",

@@ -39,6 +39,18 @@ docker exec "${container_name}" pg_isready -U postgres -d scaler_acceptance >/de
 } | docker exec --interactive "${container_name}" \
   psql -U postgres -d scaler_acceptance -v ON_ERROR_STOP=1 >/dev/null
 
+docker exec "${container_name}" psql -U postgres -d scaler_acceptance \
+  -v ON_ERROR_STOP=1 -c "alter table scaler.actor_auth_bindings drop constraint actor_auth_bindings_actor_window_excl; alter table scaler.actor_auth_bindings drop constraint actor_auth_bindings_auth_user_window_excl;" \
+  >/dev/null
+sed -n '1,$p' "${repo_root}/supabase/migrations/20260726043100_actor_auth_binding_overlap_constraints.sql" \
+  | docker exec --interactive "${container_name}" \
+    psql -U postgres -d scaler_acceptance -v ON_ERROR_STOP=1 >/dev/null
+if [[ "$(docker exec "${container_name}" psql -U postgres -d scaler_acceptance -Atqc "select count(*) from pg_constraint where conrelid = 'scaler.actor_auth_bindings'::regclass and conname in ('actor_auth_bindings_actor_window_excl', 'actor_auth_bindings_auth_user_window_excl')")" != "2" ]]; then
+  echo "Forward auth-binding overlap migration did not restore both constraints" >&2
+  exit 1
+fi
+echo "Forward auth-binding overlap migration PASS"
+
 run_overlap_case() {
   local case_name="$1"
   local expected_constraint="$2"
