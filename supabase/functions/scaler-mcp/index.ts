@@ -193,6 +193,12 @@ Deno.serve(async (request: Request) => {
           title: "Search approved Vernier knowledge",
           description:
             "Returns only current human-approved claims, relationships, and plan options with source references.",
+          annotations: {
+            readOnlyHint: true,
+            destructiveHint: false,
+            idempotentHint: true,
+            openWorldHint: false,
+          },
           inputSchema: {
             type: "object",
             properties: {

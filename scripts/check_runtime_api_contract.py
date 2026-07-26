@@ -101,6 +101,10 @@ def main() -> int:
         "/auth/v1/user",
         "validateAccessToken(request)",
         "/rest/v1/rpc/scaler_query_approved",
+        "readOnlyHint: true",
+        "destructiveHint: false",
+        "idempotentHint: true",
+        "openWorldHint: false",
         "additionalProperties: false",
     ):
         require(files[MCP], token, MCP)
