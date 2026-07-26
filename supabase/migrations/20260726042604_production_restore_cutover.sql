@@ -1,5 +1,34 @@
 set search_path = scaler, public, extensions;
 
+alter table scaler.production_restore_requests
+  add column target_project_ref text,
+  add constraint production_restore_requests_target_project_ref_check check (
+    target_project_ref is null or btrim(target_project_ref) <> ''
+  ) not valid;
+
+create or replace function scaler.validate_production_restore_request() returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not exists (
+    select 1 from scaler.actors actor
+    where actor.actor_id = new.requested_by_actor_id
+      and actor.actor_kind = 'human'
+      and actor.actor_role in ('ceo', 'cto')
+  ) then
+    raise exception 'production restore request requires a human CEO or CTO'
+      using errcode = '42501';
+  end if;
+  if nullif(btrim(new.target_project_ref), '') is null then
+    raise exception 'production restore request must bind the target project reference'
+      using errcode = '22000';
+  end if;
+  return new;
+end;
+$$;
+
 alter function scaler.execute_production_restore_request(uuid, text, uuid)
 rename to stage_production_restore_request;
 
@@ -104,6 +133,11 @@ begin
   ) then
     raise exception 'cutover authorization requires a human CEO or CTO'
       using errcode = '42501';
+  end if;
+  if request.target_project_ref is null
+     or new.target_project_ref <> request.target_project_ref then
+    raise exception 'cutover target project differs from the approved restore request'
+      using errcode = '22000';
   end if;
   if new.authorized_at < staged.executed_at then
     raise exception 'cutover authorization must follow isolated package staging'

@@ -95,7 +95,27 @@ alter table scaler.evidence_records
     (evidence_class = 'observed' and (
       not governance_eligible or environment_attestation_id is not null
     ))
-  );
+  ) not valid;
+
+do $$
+begin
+  if not exists (
+    select 1
+    from scaler.evidence_records evidence
+    where not (
+      (evidence.evidence_class = 'synthetic_acceptance'
+        and evidence.environment_attestation_id is null)
+      or
+      (evidence.evidence_class = 'observed' and (
+        not evidence.governance_eligible
+        or evidence.environment_attestation_id is not null
+      ))
+    )
+  ) then
+    execute 'alter table scaler.evidence_records validate constraint evidence_records_environment_attestation_shape';
+  end if;
+end;
+$$;
 
 create index evidence_records_environment_attestation_idx
 on scaler.evidence_records (environment_attestation_id);

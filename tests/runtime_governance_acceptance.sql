@@ -4,14 +4,15 @@ begin;
 
 insert into scaler.production_restore_requests (
   restore_request_id, canonical_package_hash, ledger_hash, manifest_hash,
-  target_schema, target_environment, requested_by_actor_id, requested_at, expires_at, rationale
+  target_schema, target_environment, target_project_ref,
+  requested_by_actor_id, requested_at, expires_at, rationale
 )
 select
   'd1000000-0000-0000-0000-000000000001',
   scaler.canonical_export_sha256(package.payload),
   package.payload::jsonb -> 'manifest' ->> 'ledger_hash',
   package.payload::jsonb ->> 'manifest_hash',
-  'scaler_restore_approval_probe', 'production',
+  'scaler_restore_approval_probe', 'production', 'hdqqfodlmiratsgohaft',
   '00000000-0000-0000-0000-000000000002',
   '2026-07-26T00:00:00Z', '2026-07-26T00:30:00Z',
   'Acceptance-only immutable restore request.'
@@ -405,18 +406,20 @@ declare
   stage_execution_id uuid;
   reuse_blocked boolean := false;
   expiry_blocked boolean := false;
+  mismatched_project_blocked boolean := false;
   request_time timestamptz := clock_timestamp();
 begin
   approved_package := scaler.canonical_export_package();
   insert into scaler.production_restore_requests (
     restore_request_id, canonical_package_hash, ledger_hash, manifest_hash,
-    target_schema, target_environment, requested_by_actor_id, requested_at, expires_at, rationale
+    target_schema, target_environment, target_project_ref,
+    requested_by_actor_id, requested_at, expires_at, rationale
   ) values (
     'd3500000-0000-0000-0000-000000000001',
     scaler.canonical_export_sha256(approved_package),
     approved_package::jsonb -> 'manifest' ->> 'ledger_hash',
     approved_package::jsonb ->> 'manifest_hash',
-    'scaler_restore_runtime_governance', 'production',
+    'scaler_restore_runtime_governance', 'production', 'hdqqfodlmiratsgohaft',
     '00000000-0000-0000-0000-000000000002',
     request_time, request_time + interval '30 minutes',
     'Acceptance-only approved one-time restore.'
@@ -478,6 +481,21 @@ begin
   from scaler.production_restore_executions staged
   where staged.restore_execution_id = stage_execution_id;
 
+  begin
+    insert into scaler.production_restore_cutover_authorizations values (
+      'd3540000-0000-0000-0000-000000000002', stage_execution_id,
+      'wrong-project-ref', 'production', 'supabase_platform_restore',
+      'e2200000-0000-0000-0000-000000000001',
+      '00000000-0000-0000-0000-000000000002',
+      request_time + interval '5 minutes', request_time + interval '20 minutes',
+      'The target project differs from the approved request and must fail.'
+    );
+  exception when sqlstate '22000' then mismatched_project_blocked := true;
+  end;
+  if not mismatched_project_blocked then
+    raise exception 'cutover target project was not bound to the approved restore request';
+  end if;
+
   insert into scaler.production_restore_cutover_authorizations values (
     'd3540000-0000-0000-0000-000000000001', stage_execution_id,
     'hdqqfodlmiratsgohaft', 'production', 'supabase_platform_restore',
@@ -535,13 +553,14 @@ begin
 
   insert into scaler.production_restore_requests (
     restore_request_id, canonical_package_hash, ledger_hash, manifest_hash,
-    target_schema, target_environment, requested_by_actor_id, requested_at, expires_at, rationale
+    target_schema, target_environment, target_project_ref,
+    requested_by_actor_id, requested_at, expires_at, rationale
   ) values (
     'd3500000-0000-0000-0000-000000000002',
     scaler.canonical_export_sha256(approved_package),
     approved_package::jsonb -> 'manifest' ->> 'ledger_hash',
     approved_package::jsonb ->> 'manifest_hash',
-    'scaler_restore_expired_probe', 'production',
+    'scaler_restore_expired_probe', 'production', 'hdqqfodlmiratsgohaft',
     '00000000-0000-0000-0000-000000000002',
     request_time - interval '1 hour', request_time - interval '30 minutes',
     'Acceptance-only expired restore request.'
