@@ -6,6 +6,9 @@ do $$
 begin
   if has_function_privilege('anon', 'public.scaler_whoami()', 'EXECUTE')
      or has_function_privilege('anon', 'public.scaler_query_approved(text, integer)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.scaler_request_query_grant(text)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.scaler_review_query_grant(uuid)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.scaler_confirm_query_grant(uuid, text, text)', 'EXECUTE')
      or has_function_privilege(
        'anon',
        'public.scaler_ingest_notion_page(uuid, uuid, text, bigint, text, timestamptz, timestamptz)',
@@ -16,6 +19,9 @@ begin
 
   if not has_function_privilege('authenticated', 'public.scaler_whoami()', 'EXECUTE')
      or not has_function_privilege('authenticated', 'public.scaler_query_approved(text, integer)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.scaler_request_query_grant(text)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.scaler_review_query_grant(uuid)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.scaler_confirm_query_grant(uuid, text, text)', 'EXECUTE')
      or has_function_privilege(
        'authenticated',
        'public.scaler_ingest_notion_page(uuid, uuid, text, bigint, text, timestamptz, timestamptz)',
@@ -26,6 +32,9 @@ begin
 
   if has_function_privilege('service_role', 'public.scaler_whoami()', 'EXECUTE')
      or has_function_privilege('service_role', 'public.scaler_query_approved(text, integer)', 'EXECUTE')
+     or has_function_privilege('service_role', 'public.scaler_request_query_grant(text)', 'EXECUTE')
+     or has_function_privilege('service_role', 'public.scaler_review_query_grant(uuid)', 'EXECUTE')
+     or has_function_privilege('service_role', 'public.scaler_confirm_query_grant(uuid, text, text)', 'EXECUTE')
      or not has_function_privilege(
        'service_role',
        'public.scaler_ingest_notion_page(uuid, uuid, text, bigint, text, timestamptz, timestamptz)',
@@ -66,62 +75,78 @@ insert into scaler.actors values (
 insert into scaler.actor_auth_bindings values
   ('e6100000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001',
    'e6000000-0000-0000-0000-000000000001', 'supabase_auth',
-   '2026-01-01T00:00:00Z', '2026-12-31T00:00:00Z', '00000000-0000-0000-0000-000000000003',
+   statement_timestamp() - interval '1 day',
+   statement_timestamp() + interval '365 days',
+   '00000000-0000-0000-0000-000000000003',
    repeat('1', 64), 'Acceptance CEO binding.'),
   ('e6100000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000002',
    'e6000000-0000-0000-0000-000000000002', 'supabase_auth',
-   '2026-01-01T00:00:00Z', '2026-12-31T00:00:00Z', '00000000-0000-0000-0000-000000000003',
+   statement_timestamp() - interval '1 day',
+   statement_timestamp() + interval '365 days',
+   '00000000-0000-0000-0000-000000000003',
    repeat('2', 64), 'Acceptance CTO binding.'),
   ('e6100000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000003',
    'e6000000-0000-0000-0000-000000000003', 'supabase_auth',
-   '2026-01-01T00:00:00Z', '2026-12-31T00:00:00Z', '00000000-0000-0000-0000-000000000003',
+   statement_timestamp() - interval '1 day',
+   statement_timestamp() + interval '365 days',
+   '00000000-0000-0000-0000-000000000003',
    repeat('3', 64), 'Acceptance security binding.');
 
 select set_config('scaler.acceptance_actor_binding_mode', 'enforce', false);
 
-insert into scaler.governance_transitions values (
-  'e6200000-0000-0000-0000-000000000001',
-  'CapabilityGrant:e6300000-0000-0000-0000-000000000001',
-  'candidate', 'approved',
-  '00000000-0000-0000-0000-000000000002',
-  '00000000-0000-0000-0000-000000000002',
-  'e6200000-0000-0000-0000-000000000002',
-  '2026-07-26T00:00:00Z', '2026-07-26T00:05:00Z',
-  'Allow CTO approved-current query after CEO cross-review.', 'PASS'
-);
+do $$
+declare
+  request_state jsonb;
+  review_state jsonb;
+  ceo_state jsonb;
+  cto_state jsonb;
+  request_id uuid;
+begin
+  perform set_config('request.jwt.claims',
+    '{"role":"authenticated","sub":"e6000000-0000-0000-0000-000000000002","session_id":"e6050000-0000-0000-0000-000000000002"}', false);
+  request_state := public.scaler_request_query_grant(
+    'Allow one 24-hour CTO approved-current query trial after CEO cross-review.'
+  );
+  request_id := (request_state ->> 'request_id')::uuid;
+  if (request_state ->> 'caller_role') <> 'cto'
+     or (request_state ->> 'approvals_received')::integer <> 0
+     or (request_state ->> 'finalized')::boolean then
+    raise exception 'CTO query-grant request did not remain pending';
+  end if;
 
-select set_config('request.jwt.claims',
-  '{"role":"authenticated","sub":"e6000000-0000-0000-0000-000000000001","session_id":"e6050000-0000-0000-0000-000000000001"}', false);
-insert into scaler.approval_votes (
-  approval_vote_id, transition_id, approver_actor_id, approver_role,
-  outcome, satisfies_requirement_keys, decided_at, rationale
-) values (
-  'e6210000-0000-0000-0000-000000000001',
-  'e6200000-0000-0000-0000-000000000001',
-  '00000000-0000-0000-0000-000000000001', 'ceo', 'approve', array['representative'],
-  '2026-07-26T00:03:00Z', 'CEO cross-reviews the CTO-owned query grant.'
-);
+  perform set_config('request.jwt.claims',
+    '{"role":"authenticated","sub":"e6000000-0000-0000-0000-000000000001","session_id":"e6050000-0000-0000-0000-000000000001"}', false);
+  review_state := public.scaler_review_query_grant(request_id);
+  if (review_state ->> 'caller_role') <> 'ceo'
+     or review_state ->> 'resource_scope' <> '{"scope": "approved_current"}' then
+    raise exception 'CEO did not review the exact constrained query grant';
+  end if;
+  ceo_state := public.scaler_confirm_query_grant(
+    request_id, 'approve', 'CEO cross-reviews the exact CTO-owned trial grant.'
+  );
+  if (ceo_state ->> 'caller_decision') <> 'approve'
+     or (ceo_state ->> 'approvals_received')::integer <> 1
+     or (ceo_state ->> 'finalized')::boolean then
+    raise exception 'first representative approval unexpectedly finalized the grant';
+  end if;
 
-select set_config('request.jwt.claims',
-  '{"role":"authenticated","sub":"e6000000-0000-0000-0000-000000000002","session_id":"e6050000-0000-0000-0000-000000000002"}', false);
-insert into scaler.approval_votes (
-  approval_vote_id, transition_id, approver_actor_id, approver_role,
-  outcome, satisfies_requirement_keys, decided_at, rationale
-) values (
-  'e6210000-0000-0000-0000-000000000002',
-  'e6200000-0000-0000-0000-000000000001',
-  '00000000-0000-0000-0000-000000000002', 'cto', 'approve', array['owner'],
-  '2026-07-26T00:04:00Z', 'CTO accepts the constrained query grant.'
-);
-
-insert into scaler.capability_grants values (
-  'e6300000-0000-0000-0000-000000000001',
-  '00000000-0000-0000-0000-000000000002', 'query',
-  '{"scope":"approved_current"}', 'approved_current_only',
-  '2026-01-01T00:00:00Z', '2026-12-31T00:00:00Z',
-  'e6200000-0000-0000-0000-000000000002',
-  'e6200000-0000-0000-0000-000000000001', 'active'
-);
+  perform set_config('request.jwt.claims',
+    '{"role":"authenticated","sub":"e6000000-0000-0000-0000-000000000002","session_id":"e6050000-0000-0000-0000-000000000002"}', false);
+  cto_state := public.scaler_confirm_query_grant(
+    request_id, 'approve', 'CTO accepts the exact constrained trial grant.'
+  );
+  if (cto_state ->> 'caller_decision') <> 'approve'
+     or (cto_state ->> 'approvals_received')::integer <> 2
+     or not (cto_state ->> 'finalized')::boolean
+     or not (cto_state ->> 'grant_active')::boolean
+     or (select count(*) from scaler.runtime_query_grant_confirmations) <> 2
+     or (select count(*) from scaler.runtime_query_grant_finalizations) <> 1
+     or (select count(*) from scaler.runtime_query_grant_vote_links) <> 2
+     or (select count(*) from scaler.capability_grants) <> 1 then
+    raise exception 'second representative approval did not atomically finalize one grant';
+  end if;
+end;
+$$;
 
 set constraints all immediate;
 
@@ -156,6 +181,11 @@ begin
   begin
     perform public.scaler_query_approved('', 20);
     raise exception 'logged-out session unexpectedly queried approved knowledge';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.scaler_request_query_grant('A logged-out session must not create a grant request.');
+    raise exception 'logged-out session unexpectedly requested a query grant';
   exception when insufficient_privilege then null;
   end;
   begin

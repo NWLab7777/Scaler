@@ -9,6 +9,9 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 MIGRATION = ROOT / "supabase/migrations/20260726102931_runtime_api_and_notion_ingestion.sql"
 ACL_MIGRATION = ROOT / "supabase/migrations/20260726113750_restrict_runtime_rpc_acl.sql"
 SESSION_MIGRATION = ROOT / "supabase/migrations/20260726123455_enforce_runtime_session_presence.sql"
+GRANT_APPROVAL_MIGRATION = (
+    ROOT / "supabase/migrations/20260726163239_runtime_query_grant_approval.sql"
+)
 MCP = ROOT / "supabase/functions/scaler-mcp/index.ts"
 COLLECTOR = ROOT / "supabase/functions/notion-collector/index.ts"
 ONBOARDING_HTML = ROOT / "apps/scaler-auth-onboarding/index.html"
@@ -38,6 +41,7 @@ def main() -> int:
             MIGRATION,
             ACL_MIGRATION,
             SESSION_MIGRATION,
+            GRANT_APPROVAL_MIGRATION,
             MCP,
             COLLECTOR,
             ONBOARDING_HTML,
@@ -54,6 +58,8 @@ def main() -> int:
     }
     if files[MIGRATION].count("$$") % 2:
         raise AssertionError("runtime API migration has unbalanced dollar quotes")
+    if files[GRANT_APPROVAL_MIGRATION].count("$$") % 2:
+        raise AssertionError("query-grant approval migration has unbalanced dollar quotes")
 
     for token in (
         "create table scaler.notion_ingestion_access_decisions",
@@ -93,14 +99,40 @@ def main() -> int:
         require(files[SESSION_MIGRATION], token, SESSION_MIGRATION)
 
     for token in (
+        "create table scaler.runtime_query_grant_requests",
+        "create table scaler.runtime_query_grant_confirmations",
+        "create table scaler.runtime_query_grant_vote_links",
+        "create table scaler.runtime_query_grant_finalizations",
+        "constraint runtime_query_grant_vote_links_vote_fk",
+        "runtime_query_grant_vote_links_reject_mutation",
+        "pg_catalog.pg_advisory_xact_lock",
+        "for update",
+        "runtime query grant does not have two timely representative approvals",
+        "create function public.scaler_request_query_grant",
+        "create function public.scaler_review_query_grant",
+        "create function public.scaler_confirm_query_grant",
+        "grant execute on function public.scaler_request_query_grant(text) to authenticated",
+        "revoke all on function public.scaler_request_query_grant(text) from service_role",
+        "alter table scaler.runtime_query_grant_requests enable row level security",
+    ):
+        require(files[GRANT_APPROVAL_MIGRATION], token, GRANT_APPROVAL_MIGRATION)
+
+    for token in (
         'const MCP_PROTOCOL_VERSION = "2025-11-25"',
         'name: "search_approved_knowledge"',
+        'name: "request_query_grant"',
+        'name: "review_query_grant"',
+        'name: "confirm_query_grant"',
         "originAllowed(request)",
         "RESOURCE_METADATA_URL",
         '"WWW-Authenticate": bearerChallenge',
         "/auth/v1/user",
         "validateAccessToken(request)",
-        "/rest/v1/rpc/scaler_query_approved",
+        "/rest/v1/rpc/${functionName}",
+        '"scaler_query_approved"',
+        '"scaler_request_query_grant"',
+        '"scaler_review_query_grant"',
+        '"scaler_confirm_query_grant"',
         "readOnlyHint: true",
         "destructiveHint: false",
         "idempotentHint: true",
@@ -205,7 +237,8 @@ def main() -> int:
 
     print(
         "Runtime API contract preflight PASS: auth=bound-human query=approved-current "
-        "mcp=2025-11-25 notion=three-source-read-only storage=private"
+        "mcp=2025-11-25 approvals=ceo-cto-session-bound-24h "
+        "notion=three-source-read-only storage=private"
     )
     return 0
 

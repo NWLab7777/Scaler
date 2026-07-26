@@ -3,7 +3,7 @@
 Vernier 구성원이 하나의 청사진을 공유하기 위한 지식 그래프 서비스의
 PostgreSQL 거버넌스 코어입니다.
 
-Scaler contains Vernier's schema-first private knowledge-control ledger, its acceptance harness, and the first controlled runtime adapters. Supabase-managed PostgreSQL remains authoritative for identities, provenance, state, policy, and artifact metadata. The `notion-collector` Edge Function can copy immutable snapshots only from the three allowlisted data sources beneath the AI Security `Database` root into the private `knowledge-artifacts-private` bucket and source ledger. The `scaler-mcp` Edge Function exposes one JWT-protected `search_approved_knowledge` tool whose database RPC returns only approved-current knowledge after actor binding and a governed query grant. UI, vector search, Discord, KakaoTalk, automatic knowledge extraction, and Notion mutation are not implemented.
+Scaler contains Vernier's schema-first private knowledge-control ledger, its acceptance harness, and the first controlled runtime adapters. Supabase-managed PostgreSQL remains authoritative for identities, provenance, state, policy, and artifact metadata. The `notion-collector` Edge Function can copy immutable snapshots only from the three allowlisted data sources beneath the AI Security `Database` root into the private `knowledge-artifacts-private` bucket and source ledger. The `scaler-mcp` Edge Function exposes four JWT-protected tools: one approved-current search and a request, review, and confirm workflow for a temporary query grant. UI, vector search, Discord, KakaoTalk, automatic knowledge extraction, and Notion mutation are not implemented.
 
 ## Reality boundary
 
@@ -12,8 +12,9 @@ The acceptance claims below describe database schemas, deterministic fixture dec
 ## Runtime Auth, MCP, and Notion boundary
 
 - Supabase Auth users are not inferred from names or Notion rows. A security lead must verify each real `auth.users.id` before an append-only `actor_auth_bindings` row is provisioned.
-- Runtime reads require both a current Auth binding and an active `query` capability grant for `{"scope":"approved_current"}`. A CEO- or CTO-owned grant requires the other representative's approval.
-- `scaler-mcp` implements the sessionless JSON-RPC subset needed for `initialize`, `ping`, `tools/list`, and `tools/call`. It publishes OAuth protected-resource metadata, validates Supabase bearer sessions, marks its single search tool read-only, accepts no anonymous knowledge request, and validates any supplied `Origin` against `SCALER_ALLOWED_ORIGINS`.
+- Runtime reads require both a current Auth binding and an active `query` capability grant for `{"scope":"approved_current"}`. The initial runtime path is fixed to the CTO, expires within 24 hours, and becomes active only after the CEO and CTO approve the same payload from their independently bound, active Auth sessions.
+- `request_query_grant` creates only an immutable pending request. `review_query_grant` reveals its exact scope, deadline, and payload hash to the two representatives. `confirm_query_grant` appends one decision per representative; the second approval atomically materializes the existing `GovernanceTransition`, two `ApprovalVote` rows, and one `CapabilityGrant`. Official-knowledge promotion remains outside this workflow and human-only.
+- `scaler-mcp` implements the sessionless JSON-RPC subset needed for `initialize`, `ping`, `tools/list`, and `tools/call`. It publishes OAuth protected-resource metadata, validates Supabase bearer sessions, marks only search and review as read-only, accepts no anonymous request, and validates any supplied `Origin` against `SCALER_ALLOWED_ORIGINS`.
 - `notion-collector` never searches the workspace. It is fixed to root `3768d020-f54e-8067-940a-c6a23ea933a1` and data sources `3768d020-f54e-80b2-bb6d-000bcf0ec06f`, `3778d020-f54e-8011-a224-000be7c7d4db`, and `3a28d020-f54e-8038-8a44-000b7d4758e8`.
 - Notion snapshots become immutable `SourceRevision` records only. They are not claims, decisions, official knowledge, or Dreaming-authorized repair targets until later governed extraction and human approval.
 
@@ -46,10 +47,11 @@ codex mcp login scaler --scopes email
 ```
 
 OAuth success proves authentication and transport only. `tools/list` can expose
-`search_approved_knowledge` while `tools/call` still fails closed until the Auth
-subject has a current human-actor binding and the actor has an active governed
-`approved_current` query grant. Do not weaken that separation to make a client
-connection test pass.
+all four tools while `search_approved_knowledge` still fails closed until the
+Auth subject has a current human-actor binding and the actor has an active
+governed `approved_current` query grant. A request alone grants nothing, one
+approval grants nothing, and neither passwords nor bearer tokens belong in the
+ledger. Do not weaken that separation to make a client connection test pass.
 
 Only the newest invitation or recovery email may be used. Never paste an Auth
 callback URL into chat, logs, issues, or evidence documents. If one is exposed,

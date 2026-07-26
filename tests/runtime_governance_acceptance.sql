@@ -1013,23 +1013,46 @@ begin
 end;
 $$;
 
+create schema auth;
+create table auth.users (id uuid primary key);
+create table auth.sessions (
+  id uuid primary key,
+  user_id uuid not null references auth.users (id)
+);
+
+insert into auth.users values
+  ('e5000000-0000-0000-0000-000000000101'),
+  ('e5000000-0000-0000-0000-000000000102'),
+  ('e5000000-0000-0000-0000-000000000103');
+
+insert into auth.sessions values
+  ('e5050000-0000-0000-0000-000000000101',
+   'e5000000-0000-0000-0000-000000000101'),
+  ('e5050000-0000-0000-0000-000000000102',
+   'e5000000-0000-0000-0000-000000000102'),
+  ('e5050000-0000-0000-0000-000000000103',
+   'e5000000-0000-0000-0000-000000000103');
+
 insert into scaler.actor_auth_bindings values
   ('e5000000-0000-0000-0000-000000000001',
    '00000000-0000-0000-0000-000000000001',
    'e5000000-0000-0000-0000-000000000101', 'supabase_auth',
-   '2026-01-01T00:00:00Z', '2027-01-01T00:00:00Z',
+   statement_timestamp() - interval '1 day',
+   statement_timestamp() + interval '365 days',
    '00000000-0000-0000-0000-000000000003', repeat('1', 64),
    'Acceptance-only CEO authentication binding; rolled back.'),
   ('e5000000-0000-0000-0000-000000000002',
    '00000000-0000-0000-0000-000000000002',
    'e5000000-0000-0000-0000-000000000102', 'supabase_auth',
-   '2026-01-01T00:00:00Z', '2027-01-01T00:00:00Z',
+   statement_timestamp() - interval '1 day',
+   statement_timestamp() + interval '365 days',
    '00000000-0000-0000-0000-000000000003', repeat('2', 64),
    'Acceptance-only CTO authentication binding; rolled back.'),
   ('e5000000-0000-0000-0000-000000000003',
    '00000000-0000-0000-0000-000000000003',
    'e5000000-0000-0000-0000-000000000103', 'supabase_auth',
-   '2026-01-01T00:00:00Z', '2027-01-01T00:00:00Z',
+   statement_timestamp() - interval '1 day',
+   statement_timestamp() + interval '365 days',
    '00000000-0000-0000-0000-000000000003', repeat('3', 64),
    'Acceptance-only security authentication binding; rolled back.');
 
@@ -1046,7 +1069,7 @@ insert into scaler.governance_transitions values (
 select set_config('scaler.acceptance_actor_binding_mode', 'enforce', true);
 select set_config(
   'request.jwt.claims',
-  '{"role":"authenticated","sub":"e5000000-0000-0000-0000-000000000101"}',
+  '{"role":"authenticated","sub":"e5000000-0000-0000-0000-000000000101","session_id":"e5050000-0000-0000-0000-000000000101"}',
   true
 );
 

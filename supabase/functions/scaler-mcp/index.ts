@@ -95,13 +95,15 @@ async function validateAccessToken(request: Request): Promise<Response | null> {
   return null;
 }
 
-async function callApprovedQuery(
+type RuntimeRpcResult =
+  | { ok: true; data: unknown }
+  | { ok: false; status: number; message: string };
+
+async function callRuntimeRpc(
   request: Request,
-  query: string,
-  limit: number,
-): Promise<
-  { ok: true; data: unknown } | { ok: false; status: number; message: string }
-> {
+  functionName: string,
+  body: Record<string, unknown>,
+): Promise<RuntimeRpcResult> {
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const publishableKey = Deno.env.get("SUPABASE_PUBLISHABLE_KEY") ??
     Deno.env.get("SUPABASE_ANON_KEY");
@@ -115,7 +117,7 @@ async function callApprovedQuery(
   }
 
   const response = await fetch(
-    `${supabaseUrl}/rest/v1/rpc/scaler_query_approved`,
+    `${supabaseUrl}/rest/v1/rpc/${functionName}`,
     {
       method: "POST",
       headers: {
@@ -123,7 +125,7 @@ async function callApprovedQuery(
         apikey: publishableKey,
         authorization,
       },
-      body: JSON.stringify({ p_query: query, p_limit: limit }),
+      body: JSON.stringify(body),
     },
   );
   if (!response.ok) {
@@ -136,6 +138,48 @@ async function callApprovedQuery(
     return { ok: false, status: response.status, message };
   }
   return { ok: true, data: await response.json() };
+}
+
+async function callApprovedQuery(
+  request: Request,
+  query: string,
+  limit: number,
+): Promise<RuntimeRpcResult> {
+  return await callRuntimeRpc(request, "scaler_query_approved", {
+    p_query: query,
+    p_limit: limit,
+  });
+}
+
+function validUuid(value: unknown): value is string {
+  return typeof value === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+      .test(value);
+}
+
+function runtimeRpcResponse(
+  id: JsonRpcRequest["id"],
+  result: RuntimeRpcResult,
+): Response {
+  if (!result.ok) {
+    return jsonResponse({
+      jsonrpc: "2.0",
+      id,
+      result: {
+        content: [{ type: "text", text: result.message }],
+        isError: true,
+      },
+    }, result.status === 401 ? 401 : result.status === 403 ? 403 : 400);
+  }
+  return jsonResponse({
+    jsonrpc: "2.0",
+    id,
+    result: {
+      content: [{ type: "text", text: JSON.stringify(result.data) }],
+      structuredContent: result.data,
+      isError: false,
+    },
+  });
 }
 
 Deno.serve(async (request: Request) => {
@@ -188,76 +232,190 @@ Deno.serve(async (request: Request) => {
       jsonrpc: "2.0",
       id: message.id,
       result: {
-        tools: [{
-          name: "search_approved_knowledge",
-          title: "Search approved Vernier knowledge",
-          description:
-            "Returns only current human-approved claims, relationships, and plan options with source references.",
-          annotations: {
-            readOnlyHint: true,
-            destructiveHint: false,
-            idempotentHint: true,
-            openWorldHint: false,
-          },
-          inputSchema: {
-            type: "object",
-            properties: {
-              query: { type: "string", default: "" },
-              limit: { type: "integer", minimum: 1, maximum: 50, default: 20 },
+        tools: [
+          {
+            name: "search_approved_knowledge",
+            title: "Search approved Vernier knowledge",
+            description:
+              "Returns only current human-approved claims, relationships, and plan options with source references.",
+            annotations: {
+              readOnlyHint: true,
+              destructiveHint: false,
+              idempotentHint: true,
+              openWorldHint: false,
             },
-            additionalProperties: false,
+            inputSchema: {
+              type: "object",
+              properties: {
+                query: { type: "string", default: "" },
+                limit: {
+                  type: "integer",
+                  minimum: 1,
+                  maximum: 50,
+                  default: 20,
+                },
+              },
+              additionalProperties: false,
+            },
           },
-        }],
+          {
+            name: "request_query_grant",
+            title: "Request a temporary query grant",
+            description:
+              "CTO-only request for a 24-hour approved-current read grant. It grants no access until the CEO and CTO independently approve it.",
+            annotations: {
+              readOnlyHint: false,
+              destructiveHint: false,
+              idempotentHint: false,
+              openWorldHint: false,
+            },
+            inputSchema: {
+              type: "object",
+              properties: {
+                rationale: { type: "string", minLength: 1, maxLength: 1000 },
+              },
+              required: ["rationale"],
+              additionalProperties: false,
+            },
+          },
+          {
+            name: "review_query_grant",
+            title: "Review a query grant request",
+            description:
+              "Shows the exact scope, validity window, payload hash, and current CEO/CTO decision state without granting access.",
+            annotations: {
+              readOnlyHint: true,
+              destructiveHint: false,
+              idempotentHint: true,
+              openWorldHint: false,
+            },
+            inputSchema: {
+              type: "object",
+              properties: {
+                request_id: { type: "string", format: "uuid" },
+              },
+              required: ["request_id"],
+              additionalProperties: false,
+            },
+          },
+          {
+            name: "confirm_query_grant",
+            title: "Approve or reject a query grant",
+            description:
+              "Appends the authenticated CEO or CTO decision. The second approval atomically activates the constrained grant.",
+            annotations: {
+              readOnlyHint: false,
+              destructiveHint: true,
+              idempotentHint: false,
+              openWorldHint: false,
+            },
+            inputSchema: {
+              type: "object",
+              properties: {
+                request_id: { type: "string", format: "uuid" },
+                decision: { type: "string", enum: ["approve", "reject"] },
+                rationale: { type: "string", minLength: 1, maxLength: 1000 },
+              },
+              required: ["request_id", "decision", "rationale"],
+              additionalProperties: false,
+            },
+          },
+        ],
       },
     });
   }
   if (message.method === "tools/call") {
     const params = message.params ?? {};
-    if (params.name !== "search_approved_knowledge") {
-      return rpcError(message.id, -32602, "Unknown tool");
-    }
     const args =
       typeof params.arguments === "object" && params.arguments !== null
         ? params.arguments as Record<string, unknown>
         : {};
-    if (args.query !== undefined && typeof args.query !== "string") {
-      return rpcError(message.id, -32602, "query must be a string");
-    }
-    if (
-      args.limit !== undefined &&
-      (!Number.isInteger(args.limit) || Number(args.limit) < 1 ||
-        Number(args.limit) > 50)
-    ) {
-      return rpcError(
+    if (params.name === "search_approved_knowledge") {
+      if (args.query !== undefined && typeof args.query !== "string") {
+        return rpcError(message.id, -32602, "query must be a string");
+      }
+      if (
+        args.limit !== undefined &&
+        (!Number.isInteger(args.limit) || Number(args.limit) < 1 ||
+          Number(args.limit) > 50)
+      ) {
+        return rpcError(
+          message.id,
+          -32602,
+          "limit must be an integer from 1 to 50",
+        );
+      }
+      return runtimeRpcResponse(
         message.id,
-        -32602,
-        "limit must be an integer from 1 to 50",
+        await callApprovedQuery(
+          request,
+          String(args.query ?? ""),
+          Number(args.limit ?? 20),
+        ),
       );
     }
-    const result = await callApprovedQuery(
-      request,
-      String(args.query ?? ""),
-      Number(args.limit ?? 20),
-    );
-    if (!result.ok) {
-      return jsonResponse({
-        jsonrpc: "2.0",
-        id: message.id,
-        result: {
-          content: [{ type: "text", text: result.message }],
-          isError: true,
-        },
-      }, result.status === 401 ? 401 : 403);
+    if (params.name === "request_query_grant") {
+      if (
+        typeof args.rationale !== "string" ||
+        args.rationale.trim().length < 1 ||
+        args.rationale.length > 1000
+      ) {
+        return rpcError(
+          message.id,
+          -32602,
+          "rationale must contain 1 to 1000 characters",
+        );
+      }
+      return runtimeRpcResponse(
+        message.id,
+        await callRuntimeRpc(request, "scaler_request_query_grant", {
+          p_rationale: args.rationale,
+        }),
+      );
     }
-    return jsonResponse({
-      jsonrpc: "2.0",
-      id: message.id,
-      result: {
-        content: [{ type: "text", text: JSON.stringify(result.data) }],
-        structuredContent: result.data,
-        isError: false,
-      },
-    });
+    if (params.name === "review_query_grant") {
+      if (!validUuid(args.request_id)) {
+        return rpcError(message.id, -32602, "request_id must be a UUID");
+      }
+      return runtimeRpcResponse(
+        message.id,
+        await callRuntimeRpc(request, "scaler_review_query_grant", {
+          p_request_id: args.request_id,
+        }),
+      );
+    }
+    if (params.name === "confirm_query_grant") {
+      if (!validUuid(args.request_id)) {
+        return rpcError(message.id, -32602, "request_id must be a UUID");
+      }
+      if (args.decision !== "approve" && args.decision !== "reject") {
+        return rpcError(
+          message.id,
+          -32602,
+          "decision must be approve or reject",
+        );
+      }
+      if (
+        typeof args.rationale !== "string" ||
+        args.rationale.trim().length < 1 ||
+        args.rationale.length > 1000
+      ) {
+        return rpcError(
+          message.id,
+          -32602,
+          "rationale must contain 1 to 1000 characters",
+        );
+      }
+      return runtimeRpcResponse(
+        message.id,
+        await callRuntimeRpc(request, "scaler_confirm_query_grant", {
+          p_request_id: args.request_id,
+          p_decision: args.decision,
+          p_rationale: args.rationale,
+        }),
+      );
+    }
+    return rpcError(message.id, -32602, "Unknown tool");
   }
   return rpcError(message.id, -32601, "Method not found");
 });
