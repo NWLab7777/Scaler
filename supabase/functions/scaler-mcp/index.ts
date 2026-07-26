@@ -305,7 +305,7 @@ Deno.serve(async (request: Request) => {
               "Appends the authenticated CEO or CTO decision. The second approval atomically activates the constrained grant.",
             annotations: {
               readOnlyHint: false,
-              destructiveHint: true,
+              destructiveHint: false,
               idempotentHint: false,
               openWorldHint: false,
             },
