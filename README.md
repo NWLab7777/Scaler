@@ -23,6 +23,29 @@ Run the isolated runtime boundary acceptance with:
 ./scripts/test_runtime_api.sh
 ```
 
+### Local Auth recovery callback
+
+Invitations and password-recovery emails currently redirect to
+`http://localhost:3000`. Before opening one of those links, start the loopback-
+only callback:
+
+```sh
+./scripts/run_auth_callback.sh
+```
+
+Verify the callback without contacting Supabase:
+
+```sh
+python3 scripts/check_auth_callback.py
+```
+
+The callback binds only to `127.0.0.1`, obtains a Supabase publishable key at
+runtime, removes token fragments from the address bar immediately, never sends
+tokens to the local server, and does not persist them. After setting a password
+it signs out the recovery session. Never paste an Auth callback URL into chat,
+logs, issues, or evidence documents. If one is exposed, revoke its server-side
+session before creating any Scaler actor binding.
+
 ## Implemented schema and acceptance scope
 
 This branch implements and tests the database contracts for AC01 source-grounded capture, AC02.1 approval lifecycle enforcement, AC02.2 MCP capability modeling, AC02.3.1 Notion connector authorization modeling, AC02.3.2 combined fixture registry validation, AC03 governed-evaluation lifecycle increments, AC04 temporal graph evolution, the AC04 fixture-manifest contract, AC04 StructureDefinition lifecycle gates, and AC05 authorized grounded retrieval and projection:
