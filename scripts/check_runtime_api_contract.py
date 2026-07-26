@@ -121,6 +121,10 @@ def main() -> int:
         'flowType === "invite"',
         'window.history.replaceState(',
         '"/auth/v1/user"',
+        '"/auth/v1/token?grant_type=password"',
+        "const accountEmail = currentUser.email",
+        "const verifiedAccessToken = verification.access_token",
+        "Promise.all([logout(verifiedAccessToken), logout(accessToken)])",
         '"/auth/v1/logout?scope=local"',
     ):
         require(files[ONBOARDING_JS], token, ONBOARDING_JS)
