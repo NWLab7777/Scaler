@@ -13,7 +13,7 @@ The acceptance claims below describe database schemas, deterministic fixture dec
 
 - Supabase Auth users are not inferred from names or Notion rows. A security lead must verify each real `auth.users.id` before an append-only `actor_auth_bindings` row is provisioned.
 - Runtime reads require both a current Auth binding and an active `query` capability grant for `{"scope":"approved_current"}`. A CEO- or CTO-owned grant requires the other representative's approval.
-- `scaler-mcp` implements the sessionless JSON-RPC subset needed for `initialize`, `ping`, `tools/list`, and `tools/call`. It accepts no anonymous knowledge request and validates any supplied `Origin` against `SCALER_ALLOWED_ORIGINS`.
+- `scaler-mcp` implements the sessionless JSON-RPC subset needed for `initialize`, `ping`, `tools/list`, and `tools/call`. It publishes OAuth protected-resource metadata, validates Supabase bearer sessions, marks its single search tool read-only, accepts no anonymous knowledge request, and validates any supplied `Origin` against `SCALER_ALLOWED_ORIGINS`.
 - `notion-collector` never searches the workspace. It is fixed to root `3768d020-f54e-8067-940a-c6a23ea933a1` and data sources `3768d020-f54e-80b2-bb6d-000bcf0ec06f`, `3778d020-f54e-8011-a224-000be7c7d4db`, and `3a28d020-f54e-8038-8a44-000b7d4758e8`.
 - Notion snapshots become immutable `SourceRevision` records only. They are not claims, decisions, official knowledge, or Dreaming-authorized repair targets until later governed extraction and human approval.
 
@@ -30,8 +30,26 @@ Invitations and password-recovery emails use the isolated callback at
 under `apps/scaler-auth-onboarding`; the rest of this private repository is not
 part of that deployment. The callback removes token fragments from the address
 bar immediately, retains the access token only in browser memory, never writes
-tokens to browser storage, and signs out the invite or recovery session after
-setting a password.
+tokens to browser storage, verifies the newly stored password with an immediate
+password grant, and signs out both the verification and invite or recovery
+sessions before reporting success.
+
+### Codex MCP connection
+
+The production endpoint is
+`https://hdqqfodlmiratsgohaft.supabase.co/functions/v1/scaler-mcp`. A Codex
+client can register it and request the minimum currently supported OAuth scope:
+
+```sh
+codex mcp add scaler --url https://hdqqfodlmiratsgohaft.supabase.co/functions/v1/scaler-mcp
+codex mcp login scaler --scopes email
+```
+
+OAuth success proves authentication and transport only. `tools/list` can expose
+`search_approved_knowledge` while `tools/call` still fails closed until the Auth
+subject has a current human-actor binding and the actor has an active governed
+`approved_current` query grant. Do not weaken that separation to make a client
+connection test pass.
 
 Only the newest invitation or recovery email may be used. Never paste an Auth
 callback URL into chat, logs, issues, or evidence documents. If one is exposed,
