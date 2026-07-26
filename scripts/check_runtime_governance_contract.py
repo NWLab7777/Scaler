@@ -17,6 +17,7 @@ EVIDENCE_MIGRATION = ROOT / "supabase/migrations/20260726020444_evidence_provena
 ACCEPTANCE = ROOT / "tests/runtime_governance_acceptance.sql"
 PRODUCTION_BOOTSTRAP = ROOT / "supabase/seed_production_bootstrap.sql"
 EVIDENCE_SEED = ROOT / "supabase/seed_runtime_governance_evidence.sql"
+SUPABASE_CONFIG = ROOT / "supabase/config.toml"
 RUNNER = ROOT / "scripts/test_runtime_governance.sh"
 
 
@@ -32,6 +33,7 @@ def main() -> int:
         ACCEPTANCE,
         PRODUCTION_BOOTSTRAP,
         EVIDENCE_SEED,
+        SUPABASE_CONFIG,
         RUNNER,
     )
     files = {path: path.read_text(encoding="utf-8") for path in paths}
@@ -144,6 +146,15 @@ def main() -> int:
                 f"{PRODUCTION_BOOTSTRAP.relative_to(ROOT)} must not contain "
                 f"{forbidden_token!r}"
             )
+
+    for token in (
+        "[db.seed]",
+        "enabled = true",
+        'sql_paths = ["./seed_production_bootstrap.sql"]',
+    ):
+        require(files[SUPABASE_CONFIG], token, SUPABASE_CONFIG)
+    if './seed.sql' in files[SUPABASE_CONFIG]:
+        raise AssertionError("supabase/config.toml must not select acceptance seed.sql")
 
     for token in (
         "synthetic_acceptance",

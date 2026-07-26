@@ -14,7 +14,7 @@ This runbook separates implemented controls from production evidence. The accept
 
 The checked-in `seed_runtime_governance_evidence.sql` records the initial U02, U03, and U04 acceptance results as ineligible virtual evidence. Actual backup, recovery, and four-week Dreaming observations replace those three records later; they are never edited or relabeled in place.
 
-Production initialization uses `seed_production_bootstrap.sql` first. It creates only the three confirmed human role identities (CEO, CTO, and security lead) and contains no approval vote, governance transition, closure, promotion, or fixture result. The general `seed.sql` and every `seed_ac*.sql` file are acceptance fixtures and must not be applied to the production project.
+Production initialization uses `seed_production_bootstrap.sql` first. `supabase/config.toml` selects that file as the only standard CLI seed path. It creates only the three confirmed human role identities (CEO, CTO, and security lead) and contains no approval vote, governance transition, closure, promotion, or fixture result. The general `seed.sql` and every `seed_ac*.sql` file are acceptance fixtures and must not be applied to the production project.
 
 ## Deployment boundary
 
