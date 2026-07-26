@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import pathlib
+import sys
+
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+MIGRATION = ROOT / "supabase/migrations/20260726102931_runtime_api_and_notion_ingestion.sql"
+MCP = ROOT / "supabase/functions/scaler-mcp/index.ts"
+COLLECTOR = ROOT / "supabase/functions/notion-collector/index.ts"
+CONFIG = ROOT / "supabase/config.toml"
+
+
+def require(text: str, token: str, source: pathlib.Path) -> None:
+    if token.lower() not in text.lower():
+        raise AssertionError(f"{source.relative_to(ROOT)} is missing {token!r}")
+
+
+def main() -> int:
+    files = {path: path.read_text(encoding="utf-8") for path in (MIGRATION, MCP, COLLECTOR, CONFIG)}
+    if files[MIGRATION].count("$$") % 2:
+        raise AssertionError("runtime API migration has unbalanced dollar quotes")
+
+    for token in (
+        "create table scaler.notion_ingestion_access_decisions",
+        "create table scaler.runtime_query_executions",
+        "create function scaler.current_bound_actor",
+        "create function scaler.runtime_capability_grant",
+        "create function public.scaler_query_approved",
+        "create function public.scaler_ingest_notion_page",
+        "authenticated Supabase user is not bound",
+        "no active governed query grant",
+        "p_data_source_id <> all(allowed_data_source_ids)",
+        "Notion ingestion requires the controlled service role",
+        "immutable Notion payload must exist in private Storage",
+        "grant execute on function public.scaler_query_approved(text, integer) to authenticated",
+        "grant execute on function public.scaler_ingest_notion_page",
+        "to service_role",
+    ):
+        require(files[MIGRATION], token, MIGRATION)
+
+    for token in (
+        'const MCP_PROTOCOL_VERSION = "2025-11-25"',
+        'name: "search_approved_knowledge"',
+        "originAllowed(request)",
+        "/rest/v1/rpc/scaler_query_approved",
+        "additionalProperties: false",
+    ):
+        require(files[MCP], token, MCP)
+
+    for token in (
+        'const ROOT_DATABASE_ID = "3768d020-f54e-8067-940a-c6a23ea933a1"',
+        'const DATA_SOURCE_IDS = new Set([',
+        'const NOTION_VERSION = "2026-03-11"',
+        'mode === "ingest_payloads"',
+        "/storage/v1/object/knowledge-artifacts-private/",
+        "/rest/v1/rpc/scaler_ingest_notion_page",
+    ):
+        require(files[COLLECTOR], token, COLLECTOR)
+
+    require(files[CONFIG], "[functions.scaler-mcp]", CONFIG)
+    require(files[CONFIG], "[functions.notion-collector]", CONFIG)
+
+    print(
+        "Runtime API contract preflight PASS: auth=bound-human query=approved-current "
+        "mcp=2025-11-25 notion=three-source-read-only storage=private"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except (AssertionError, OSError) as error:
+        print(f"Runtime API contract preflight FAIL: {error}", file=sys.stderr)
+        raise SystemExit(1)

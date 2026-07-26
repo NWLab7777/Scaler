@@ -7,6 +7,8 @@ insert into scaler.actors (
 ) values
   ('00000000-0000-0000-0000-000000000001', 'human', 'Vernier CEO', 'ceo', null),
   ('00000000-0000-0000-0000-000000000002', 'human', 'Vernier CTO', 'cto', null),
-  ('00000000-0000-0000-0000-000000000003', 'human', 'Vernier Security Lead', 'security_lead', null);
+  ('00000000-0000-0000-0000-000000000003', 'human', 'Vernier Security Lead', 'security_lead', null),
+  ('00000000-0000-0000-0000-000000000101', 'agent', 'Vernier Notion Collector', 'notion_collector',
+   '00000000-0000-0000-0000-000000000002');
 
 commit;

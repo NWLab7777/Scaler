@@ -3,11 +3,25 @@
 Vernier 구성원이 하나의 청사진을 공유하기 위한 지식 그래프 서비스의
 PostgreSQL 거버넌스 코어입니다.
 
-Scaler currently contains Vernier's schema-first private knowledge-control ledger and its acceptance harness. Supabase-managed PostgreSQL is authoritative for identities, provenance, state, policy, and artifact metadata. The private `knowledge-artifacts-private` Supabase Storage bucket exists, but this repository does not yet contain a client that uploads or reads source bytes. UI, search, vector, MCP, Notion, Discord, and Storage application clients are not implemented here; their future outputs remain rebuildable projections or external integrations.
+Scaler contains Vernier's schema-first private knowledge-control ledger, its acceptance harness, and the first controlled runtime adapters. Supabase-managed PostgreSQL remains authoritative for identities, provenance, state, policy, and artifact metadata. The `notion-collector` Edge Function can copy immutable snapshots only from the three allowlisted data sources beneath the AI Security `Database` root into the private `knowledge-artifacts-private` bucket and source ledger. The `scaler-mcp` Edge Function exposes one JWT-protected `search_approved_knowledge` tool whose database RPC returns only approved-current knowledge after actor binding and a governed query grant. UI, vector search, Discord, KakaoTalk, automatic knowledge extraction, and Notion mutation are not implemented.
 
 ## Reality boundary
 
-The claims below describe database schemas, deterministic fixture declarations, and PostgreSQL acceptance transactions. They do not claim a running end-user service, a live MCP server, live Notion or Discord traffic, production source ingestion, production recovery drills, or four weeks of observed Dreaming behavior. Acceptance seeds use generated source records and judgments, and every advertised acceptance runner ends with `ROLLBACK` or destroys its disposable database.
+The acceptance claims below describe database schemas, deterministic fixture declarations, and rolled-back PostgreSQL transactions. Runtime deployment and observed-operation evidence is recorded separately under `docs/evidence/`; code or an acceptance PASS alone is not a live-service claim. Until such evidence exists, do not claim successful Auth binding, Notion ingestion, production recovery drills, or four weeks of Dreaming behavior. Acceptance seeds use generated source records and judgments, and every advertised acceptance runner ends with `ROLLBACK` or destroys its disposable database.
+
+## Runtime Auth, MCP, and Notion boundary
+
+- Supabase Auth users are not inferred from names or Notion rows. A security lead must verify each real `auth.users.id` before an append-only `actor_auth_bindings` row is provisioned.
+- Runtime reads require both a current Auth binding and an active `query` capability grant for `{"scope":"approved_current"}`. A CEO- or CTO-owned grant requires the other representative's approval.
+- `scaler-mcp` implements the sessionless JSON-RPC subset needed for `initialize`, `ping`, `tools/list`, and `tools/call`. It accepts no anonymous knowledge request and validates any supplied `Origin` against `SCALER_ALLOWED_ORIGINS`.
+- `notion-collector` never searches the workspace. It is fixed to root `3768d020-f54e-8067-940a-c6a23ea933a1` and data sources `3768d020-f54e-80b2-bb6d-000bcf0ec06f`, `3778d020-f54e-8011-a224-000be7c7d4db`, and `3a28d020-f54e-8038-8a44-000b7d4758e8`.
+- Notion snapshots become immutable `SourceRevision` records only. They are not claims, decisions, official knowledge, or Dreaming-authorized repair targets until later governed extraction and human approval.
+
+Run the isolated runtime boundary acceptance with:
+
+```sh
+./scripts/test_runtime_api.sh
+```
 
 ## Implemented schema and acceptance scope
 
