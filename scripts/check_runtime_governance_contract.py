@@ -22,6 +22,7 @@ PRODUCTION_BOOTSTRAP = ROOT / "supabase/seed_production_bootstrap.sql"
 EVIDENCE_SEED = ROOT / "supabase/seed_runtime_governance_evidence.sql"
 SUPABASE_CONFIG = ROOT / "supabase/config.toml"
 RUNNER = ROOT / "scripts/test_runtime_governance.sh"
+AUTH_CONCURRENCY_RUNNER = ROOT / "scripts/test_auth_binding_concurrency.sh"
 
 
 def require(text: str, token: str, source: pathlib.Path) -> None:
@@ -41,6 +42,7 @@ def main() -> int:
         EVIDENCE_SEED,
         SUPABASE_CONFIG,
         RUNNER,
+        AUTH_CONCURRENCY_RUNNER,
     )
     files = {path: path.read_text(encoding="utf-8") for path in paths}
     for source in (
@@ -153,6 +155,9 @@ def main() -> int:
 
     for token in (
         "create table scaler.actor_auth_bindings",
+        "create extension if not exists btree_gist",
+        "actor_auth_bindings_actor_window_excl exclude using gist",
+        "actor_auth_bindings_auth_user_window_excl exclude using gist",
         "references auth.users (id) on delete restrict",
         "create function scaler.current_request_auth_subject",
         "create function scaler.require_request_actor_binding",
@@ -249,6 +254,17 @@ def main() -> int:
         pathlib.Path(__file__).name,
     ):
         require(files[RUNNER], token, RUNNER)
+
+    for token in (
+        "first transaction did not reach its uncommitted insert",
+        "kill -0",
+        "copy (select '') to program",
+        "actor_auth_bindings_actor_window_excl",
+        "actor_auth_bindings_auth_user_window_excl",
+        "overlapping concurrent binding was accepted",
+        "Authentication binding concurrency acceptance PASS",
+    ):
+        require(files[AUTH_CONCURRENCY_RUNNER], token, AUTH_CONCURRENCY_RUNNER)
 
     print(
         "Runtime governance preflight PASS: restore=CEO+CTO+one-time "
