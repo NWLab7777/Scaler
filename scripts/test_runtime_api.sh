@@ -5,7 +5,6 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 python3 "${repo_root}/scripts/check_runtime_api_contract.py"
 deno check \
-  "${repo_root}/supabase/functions/auth-onboarding/index.ts" \
   "${repo_root}/supabase/functions/scaler-mcp/index.ts" \
   "${repo_root}/supabase/functions/notion-collector/index.ts"
 

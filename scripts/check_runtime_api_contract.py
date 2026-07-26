@@ -11,7 +11,9 @@ ACL_MIGRATION = ROOT / "supabase/migrations/20260726113750_restrict_runtime_rpc_
 SESSION_MIGRATION = ROOT / "supabase/migrations/20260726123455_enforce_runtime_session_presence.sql"
 MCP = ROOT / "supabase/functions/scaler-mcp/index.ts"
 COLLECTOR = ROOT / "supabase/functions/notion-collector/index.ts"
-ONBOARDING = ROOT / "supabase/functions/auth-onboarding/index.ts"
+ONBOARDING_HTML = ROOT / "apps/scaler-auth-onboarding/index.html"
+ONBOARDING_JS = ROOT / "apps/scaler-auth-onboarding/app.js"
+ONBOARDING_VERCEL = ROOT / "apps/scaler-auth-onboarding/vercel.json"
 CONFIG = ROOT / "supabase/config.toml"
 
 
@@ -29,7 +31,9 @@ def main() -> int:
             SESSION_MIGRATION,
             MCP,
             COLLECTOR,
-            ONBOARDING,
+            ONBOARDING_HTML,
+            ONBOARDING_JS,
+            ONBOARDING_VERCEL,
             CONFIG,
         )
     }
@@ -99,21 +103,32 @@ def main() -> int:
         'window.history.replaceState(',
         '"/auth/v1/user"',
         '"/auth/v1/logout?scope=local"',
-        '"cache-control": "no-store, max-age=0"',
-        "script-src 'self';",
-        '"referrer-policy": "no-referrer"',
-        'request.method !== "GET" && request.method !== "HEAD"',
     ):
-        require(files[ONBOARDING], token, ONBOARDING)
+        require(files[ONBOARDING_JS], token, ONBOARDING_JS)
     for forbidden in ("localStorage", "sessionStorage", "console.log"):
-        if forbidden in files[ONBOARDING]:
+        if forbidden in files[ONBOARDING_JS]:
             raise AssertionError(
-                f"{ONBOARDING.relative_to(ROOT)} must not use {forbidden}"
+                f"{ONBOARDING_JS.relative_to(ROOT)} must not use {forbidden}"
             )
+    for token in (
+        '<script src="/app.js" defer></script>',
+        'autocomplete="new-password"',
+        'minlength="14"',
+        "토큰은 서버로 전송하거나 브라우저 저장소에 보관하지 않으며",
+    ):
+        require(files[ONBOARDING_HTML], token, ONBOARDING_HTML)
+    for token in (
+        '"source": "/(.*)"',
+        '"value": "no-store, max-age=0"',
+        "script-src 'self';",
+        '"value": "no-referrer"',
+        '"value": "nosniff"',
+        '"value": "DENY"',
+    ):
+        require(files[ONBOARDING_VERCEL], token, ONBOARDING_VERCEL)
 
     require(files[CONFIG], "[functions.scaler-mcp]", CONFIG)
     require(files[CONFIG], "[functions.notion-collector]", CONFIG)
-    require(files[CONFIG], "[functions.auth-onboarding]", CONFIG)
 
     print(
         "Runtime API contract preflight PASS: auth=bound-human query=approved-current "
