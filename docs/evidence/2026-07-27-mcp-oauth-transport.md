@@ -68,10 +68,11 @@ knowledge-query claim.
 
 ## Remaining authority gates
 
-- The CTO Auth subject still has no production `actor_auth_bindings` row.
+- The CTO Auth subject now has one current, security-lead-verified production
+  `actor_auth_bindings` row. See `2026-07-27-cto-auth-binding.md`.
 - No governed production `approved_current` query capability grant was added.
-- The appointed security lead must verify the CTO's real-person-to-Auth-subject
-  match before an append-only CTO binding is provisioned.
+- A post-binding production call now reaches and is denied by the separate
+  `no active governed query grant` boundary instead of the identity boundary.
 - A CTO-owned query grant requires CEO cross-approval. CEO onboarding can be
   postponed while transport is tested, but an authenticated knowledge-query
   success cannot be authorized until that gate exists.

@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "evidence_type": "auth_identity_witness",
+  "observed_at": "2026-07-26T16:06:04Z",
+  "supabase_project_ref": "hdqqfodlmiratsgohaft",
+  "actor_id": "00000000-0000-0000-0000-000000000002",
+  "actor_role": "cto",
+  "auth_user_id_sha256": "7b3b996df299c3712deb4ec373a9e8c5405a6b3396c94a307ade5640c891cd4c",
+  "verified_by_actor_id": "00000000-0000-0000-0000-000000000003",
+  "verifier_role": "security_lead",
+  "verification_basis": "security_lead_confirmation_reported_by_cto",
+  "auth_checks": {
+    "matching_auth_users": 1,
+    "email_confirmed": true,
+    "current_security_lead_bindings": 1,
+    "existing_cto_actor_auth_bindings": 0,
+    "existing_auth_subject_bindings": 0,
+    "current_cto_capability_grants": 0,
+    "oauth_transport_observed": true
+  },
+  "binding_window": {
+    "valid_from": "2026-07-26T16:06:04Z",
+    "valid_until": "2027-01-22T16:06:04Z"
+  },
+  "source_evidence_refs": [
+    "docs/evidence/2026-07-26-cto-auth-onboarding.md",
+    "docs/evidence/2026-07-26-security-lead-auth-binding.md",
+    "docs/evidence/2026-07-27-mcp-oauth-transport.md"
+  ],
+  "contains_pii_or_credentials": false
+}
