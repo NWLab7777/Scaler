@@ -7,7 +7,7 @@ import sys
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-MIGRATION = ROOT / "supabase/migrations/202607250016_ac04_temporal_evolution.sql"
+MIGRATION = ROOT / "supabase/migrations/20260726034147_ac04_temporal_evolution.sql"
 SEED = ROOT / "supabase/seed_ac04_temporal_evolution.sql"
 ACCEPTANCE = ROOT / "tests/ac04_temporal_evolution_acceptance.sql"
 

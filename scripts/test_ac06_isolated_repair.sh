@@ -8,10 +8,10 @@ python3 "${repo_root}/scripts/check_ac06_maintenance_fixture_manifest_contract.p
 python3 "${repo_root}/scripts/check_ac06_isolated_repair_contract.py"
 
 sql_files=(
-  "${repo_root}/supabase/migrations/202607250001_ac01_knowledge_ledger.sql"
-  "${repo_root}/supabase/migrations/202607250002_ac02_approval_lifecycle.sql"
-  "${repo_root}/supabase/migrations/202607250028_ac06_maintenance_fixture_manifest.sql"
-  "${repo_root}/supabase/migrations/202607250030_ac06_isolated_repair.sql"
+  "${repo_root}/supabase/migrations/20260726033822_ac01_knowledge_ledger.sql"
+  "${repo_root}/supabase/migrations/20260726033823_ac02_approval_lifecycle.sql"
+  "${repo_root}/supabase/migrations/20260726034447_ac06_maintenance_fixture_manifest.sql"
+  "${repo_root}/supabase/migrations/20260726034450_ac06_isolated_repair.sql"
   "${repo_root}/supabase/seed.sql"
   "${repo_root}/supabase/seed_ac06_maintenance_fixture_manifest.sql"
   "${repo_root}/supabase/seed_ac06_isolated_repair.sql"

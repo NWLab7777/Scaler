@@ -4,7 +4,7 @@ from __future__ import annotations
 import pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-MIGRATION = ROOT / "supabase/migrations/202607250023_ac03_holdout_verdict.sql"
+MIGRATION = ROOT / "supabase/migrations/20260726034440_ac03_holdout_verdict.sql"
 SEED_SESSION = ROOT / "supabase/seed_ac03_holdout_integrity.sql"
 SEED_VERDICT = ROOT / "supabase/seed_ac03_shared_judgment_verdict.sql"
 ACCEPTANCE = ROOT / "tests/ac03_holdout_verdict_acceptance.sql"
@@ -57,7 +57,7 @@ def main() -> int:
     ):
         require(files[ACCEPTANCE], token, ACCEPTANCE)
     for token in (
-        "202607250023_ac03_holdout_verdict.sql",
+        "20260726034440_ac03_holdout_verdict.sql",
         "ac03_holdout_verdict_acceptance.sql",
         "check_ac03_holdout_verdict_contract.py",
     ):

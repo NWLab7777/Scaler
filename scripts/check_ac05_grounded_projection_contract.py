@@ -9,7 +9,7 @@ import sys
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-MIGRATION = ROOT / "supabase/migrations/202607250027_ac05_grounded_projection.sql"
+MIGRATION = ROOT / "supabase/migrations/20260726034446_ac05_grounded_projection.sql"
 SEED = ROOT / "supabase/seed_ac05_grounded_projection.sql"
 ACCEPTANCE = ROOT / "tests/ac05_grounded_projection_acceptance.sql"
 RUNNER = ROOT / "scripts/test_ac05_grounded_projection.sh"
@@ -98,8 +98,8 @@ def main() -> int:
         require(files[ACCEPTANCE], token, ACCEPTANCE)
 
     for token in (
-        "202607250016_ac04_temporal_evolution.sql",
-        "202607250027_ac05_grounded_projection.sql",
+        "20260726034147_ac04_temporal_evolution.sql",
+        "20260726034446_ac05_grounded_projection.sql",
         "seed_ac04_temporal_evolution.sql",
         "seed_ac05_grounded_projection.sql",
         "ac05_grounded_projection_acceptance.sql",

@@ -8,7 +8,7 @@ import sys
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-MIGRATION = ROOT / "supabase/migrations/202607250033_ac06_rollback_case_3.sql"
+MIGRATION = ROOT / "supabase/migrations/20260726034833_ac06_rollback_case_3.sql"
 SEED = ROOT / "supabase/seed_ac06_rollback_case_3.sql"
 ACCEPTANCE = ROOT / "tests/ac06_rollback_case_3_acceptance.sql"
 RUNNER = ROOT / "scripts/test_ac06_rollback_case_3.sh"

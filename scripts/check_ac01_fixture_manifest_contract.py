@@ -9,7 +9,7 @@ import sys
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-MIGRATION = ROOT / "supabase/migrations/202607250001_ac01_knowledge_ledger.sql"
+MIGRATION = ROOT / "supabase/migrations/20260726033822_ac01_knowledge_ledger.sql"
 SEED = ROOT / "supabase/seed.sql"
 CONTRACT = ROOT / "tests/ac01_fixture_manifest_contract.sql"
 RUNNER = ROOT / "scripts/test_ac01_fixture_manifest_contract.sh"
@@ -124,7 +124,7 @@ def main() -> int:
         require(contract, token, CONTRACT)
 
     for token in (
-        "202607250001_ac01_knowledge_ledger.sql",
+        "20260726033822_ac01_knowledge_ledger.sql",
         "supabase/seed.sql",
         "tests/ac01_fixture_manifest_contract.sql",
     ):

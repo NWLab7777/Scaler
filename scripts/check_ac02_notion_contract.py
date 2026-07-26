@@ -8,7 +8,7 @@ import sys
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-MIGRATION = ROOT / "supabase/migrations/202607250004_ac02_notion_authorization_matrix.sql"
+MIGRATION = ROOT / "supabase/migrations/20260726033826_ac02_notion_authorization_matrix.sql"
 SEED = ROOT / "supabase/seed_ac02_notion_authorization_matrix.sql"
 ACCEPTANCE = ROOT / "tests/ac02_notion_authorization_acceptance.sql"
 

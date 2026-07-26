@@ -6,7 +6,7 @@ import sys
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-MIGRATION = ROOT / "supabase/migrations/202607250006_ac03_governed_evaluation_versions.sql"
+MIGRATION = ROOT / "supabase/migrations/20260726033829_ac03_governed_evaluation_versions.sql"
 SEED = ROOT / "supabase/seed_ac03_governed_evaluation_versions.sql"
 ACCEPTANCE = ROOT / "tests/ac03_governed_evaluation_versions_acceptance.sql"
 
@@ -21,7 +21,7 @@ def main() -> int:
     seed = SEED.read_text(encoding="utf-8")
     acceptance = ACCEPTANCE.read_text(encoding="utf-8")
     scenario_migration = (
-        ROOT / "supabase/migrations/202607250007_ac03_scenario_set_versions.sql"
+        ROOT / "supabase/migrations/20260726033831_ac03_scenario_set_versions.sql"
     ).read_text(encoding="utf-8")
 
     for source, text in ((MIGRATION, migration), (SEED, seed), (ACCEPTANCE, acceptance)):
@@ -87,7 +87,7 @@ def main() -> int:
     require(
         scenario_migration,
         "policy-referenced ScenarioSetVersion must use the policy blueprint and decision taxonomy versions",
-        ROOT / "supabase/migrations/202607250007_ac03_scenario_set_versions.sql",
+        ROOT / "supabase/migrations/20260726033831_ac03_scenario_set_versions.sql",
     )
 
     print(

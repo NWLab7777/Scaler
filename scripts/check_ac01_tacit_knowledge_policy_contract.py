@@ -8,7 +8,7 @@ import sys
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-MIGRATION = ROOT / "supabase/migrations/202607250001_ac01_knowledge_ledger.sql"
+MIGRATION = ROOT / "supabase/migrations/20260726033822_ac01_knowledge_ledger.sql"
 SEED = ROOT / "supabase/seed.sql"
 ACCEPTANCE = ROOT / "tests/ac01_tacit_knowledge_policy_acceptance.sql"
 RUNNER = ROOT / "scripts/test_ac01_tacit_knowledge_policy.sh"
@@ -84,7 +84,7 @@ def main() -> int:
         require(files[ACCEPTANCE], token, ACCEPTANCE)
 
     for token in (
-        "202607250001_ac01_knowledge_ledger.sql",
+        "20260726033822_ac01_knowledge_ledger.sql",
         "supabase/seed.sql",
         "tests/ac01_tacit_knowledge_policy_acceptance.sql",
     ):

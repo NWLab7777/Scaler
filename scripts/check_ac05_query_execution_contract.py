@@ -24,8 +24,8 @@ from typing import Final
 
 
 ROOT: Final = pathlib.Path(__file__).resolve().parents[1]
-MIGRATION: Final = ROOT / "supabase/migrations/202607250026_ac05_query_execution.sql"
-RESOLVER_MIGRATION: Final = ROOT / "supabase/migrations/202607250027_ac05_grounded_projection.sql"
+MIGRATION: Final = ROOT / "supabase/migrations/20260726034444_ac05_query_execution.sql"
+RESOLVER_MIGRATION: Final = ROOT / "supabase/migrations/20260726034446_ac05_grounded_projection.sql"
 SEED: Final = ROOT / "supabase/seed_ac05_query_execution.sql"
 KNOWLEDGE_SEED: Final = ROOT / "supabase/seed_ac05_grounded_projection.sql"
 ACCEPTANCE: Final = ROOT / "tests/ac05_query_execution_acceptance.sql"
@@ -139,10 +139,10 @@ def main() -> int:
         require(files[ACCEPTANCE], token, ACCEPTANCE)
 
     for token in (
-        "202607250003_ac02_mcp_access_matrix.sql",
-        "202607250025_ac05_retrieval_fixture_manifest.sql",
-        "202607250016_ac04_temporal_evolution.sql",
-        "202607250027_ac05_grounded_projection.sql",
+        "20260726033825_ac02_mcp_access_matrix.sql",
+        "20260726034443_ac05_retrieval_fixture_manifest.sql",
+        "20260726034147_ac04_temporal_evolution.sql",
+        "20260726034446_ac05_grounded_projection.sql",
         "seed_ac04_temporal_evolution.sql",
         "seed_ac05_grounded_projection.sql",
         MIGRATION.name,

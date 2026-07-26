@@ -10,7 +10,7 @@ from typing import TypedDict
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-MIGRATION = ROOT / "supabase/migrations/202607250003_ac02_mcp_access_matrix.sql"
+MIGRATION = ROOT / "supabase/migrations/20260726033825_ac02_mcp_access_matrix.sql"
 SEED = ROOT / "supabase/seed_ac02_mcp_access_matrix.sql"
 ACCEPTANCE = ROOT / "tests/ac02_mcp_access_acceptance.sql"
 HUMAN_ACTOR_ID = "00000000-0000-0000-0000-000000000003"

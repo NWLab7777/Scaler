@@ -13,7 +13,7 @@ import sys
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-MIGRATION = ROOT / "supabase/migrations/202607250009_ac03_u07_threshold.sql"
+MIGRATION = ROOT / "supabase/migrations/20260726033834_ac03_u07_threshold.sql"
 SEED = ROOT / "supabase/seed_ac03_u07_threshold.sql"
 ACCEPTANCE = ROOT / "tests/ac03_u07_threshold_acceptance.sql"
 RUNNER = ROOT / "scripts/test_ac03_u07_threshold.sh"
@@ -88,7 +88,7 @@ def main() -> int:
         require(files[ACCEPTANCE], token, ACCEPTANCE)
 
     for token in (
-        "202607250009_ac03_u07_threshold.sql",
+        "20260726033834_ac03_u07_threshold.sql",
         "seed_ac03_u07_threshold.sql",
         "ac03_u07_threshold_acceptance.sql",
     ):

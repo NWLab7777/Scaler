@@ -7,7 +7,7 @@ python3 "${repo_root}/scripts/check_ac01_contract.py"
 
 if command -v psql >/dev/null 2>&1 && [[ -n "${DATABASE_URL:-}" ]]; then
   psql "${DATABASE_URL}" -v ON_ERROR_STOP=1 \
-    -f "${repo_root}/supabase/migrations/202607250001_ac01_knowledge_ledger.sql" \
+    -f "${repo_root}/supabase/migrations/20260726033822_ac01_knowledge_ledger.sql" \
     -f "${repo_root}/supabase/seed.sql" \
     -f "${repo_root}/tests/ac01_acceptance.sql"
   exit 0
@@ -39,7 +39,7 @@ done
 docker exec "${container_name}" pg_isready -U postgres -d scaler_acceptance >/dev/null
 
 docker exec --interactive "${container_name}" psql -U postgres -d scaler_acceptance -v ON_ERROR_STOP=1 \
-  < "${repo_root}/supabase/migrations/202607250001_ac01_knowledge_ledger.sql"
+  < "${repo_root}/supabase/migrations/20260726033822_ac01_knowledge_ledger.sql"
 docker exec --interactive "${container_name}" psql -U postgres -d scaler_acceptance -v ON_ERROR_STOP=1 \
   < "${repo_root}/supabase/seed.sql"
 docker exec --interactive "${container_name}" psql -U postgres -d scaler_acceptance -v ON_ERROR_STOP=1 \

@@ -19,7 +19,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-MIGRATION = ROOT / "supabase/migrations/202607250019_ac03_risk_inheritance.sql"
+MIGRATION = ROOT / "supabase/migrations/20260726034151_ac03_risk_inheritance.sql"
 SEED = ROOT / "supabase/seed_ac03_risk_inheritance.sql"
 ACCEPTANCE = ROOT / "tests/ac03_risk_inheritance_acceptance.sql"
 

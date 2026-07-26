@@ -7,7 +7,7 @@ import sys
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-MIGRATION = ROOT / "supabase/migrations/202607250020_ac03_version_governance_unblinding.sql"
+MIGRATION = ROOT / "supabase/migrations/20260726034153_ac03_version_governance_unblinding.sql"
 SEED = ROOT / "supabase/seed_ac03_version_governance_unblinding.sql"
 ACCEPTANCE = ROOT / "tests/ac03_version_governance_unblinding_acceptance.sql"
 

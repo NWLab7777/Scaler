@@ -7,7 +7,7 @@ import sys
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-MIGRATION = ROOT / "supabase/migrations/202607250039_ac07_okf_markdown_export.sql"
+MIGRATION = ROOT / "supabase/migrations/20260726034912_ac07_okf_markdown_export.sql"
 SEED = ROOT / "supabase/seed_ac07_okf_markdown_export.sql"
 ACCEPTANCE = ROOT / "tests/ac07_okf_markdown_export_acceptance.sql"
 RUNNER = ROOT / "scripts/test_ac07_okf_markdown_export.sh"

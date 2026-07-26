@@ -21,7 +21,7 @@ import sys
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-REGISTRY_MIGRATION = ROOT / "supabase/migrations/202607250005_ac02_fixture_registry.sql"
+REGISTRY_MIGRATION = ROOT / "supabase/migrations/20260726033828_ac02_fixture_registry.sql"
 ACCEPTANCE = ROOT / "tests/ac02_approval_mcp_registry_acceptance.sql"
 APPROVAL_DECISION_COUNT = 3_840 * 2
 MCP_CASE_COUNT = 5 * 4 * 2

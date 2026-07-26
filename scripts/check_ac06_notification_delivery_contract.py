@@ -8,7 +8,7 @@ import sys
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-MIGRATION = ROOT / "supabase/migrations/202607250035_ac06_notification_delivery.sql"
+MIGRATION = ROOT / "supabase/migrations/20260726034845_ac06_notification_delivery.sql"
 SEED = ROOT / "supabase/seed_ac06_notification_delivery.sql"
 ACCEPTANCE = ROOT / "tests/ac06_notification_delivery_acceptance.sql"
 RUNNER = ROOT / "scripts/test_ac06_notification_delivery.sh"

@@ -7,7 +7,7 @@ import sys
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-MIGRATION = ROOT / "supabase/migrations/202607250040_ac07_production_restore_policy.sql"
+MIGRATION = ROOT / "supabase/migrations/20260726034918_ac07_production_restore_policy.sql"
 SEED = ROOT / "supabase/seed_ac07_production_restore_policy.sql"
 ACCEPTANCE = ROOT / "tests/ac07_production_restore_policy_acceptance.sql"
 RUNNER = ROOT / "scripts/test_ac07_production_restore_policy.sh"

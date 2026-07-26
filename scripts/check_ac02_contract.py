@@ -9,7 +9,7 @@ import sys
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-MIGRATION = ROOT / "supabase/migrations/202607250002_ac02_approval_lifecycle.sql"
+MIGRATION = ROOT / "supabase/migrations/20260726033823_ac02_approval_lifecycle.sql"
 SEED = ROOT / "supabase/seed_ac02_approval_matrix.sql"
 ACCEPTANCE = ROOT / "tests/ac02_approval_matrix_acceptance.sql"
 

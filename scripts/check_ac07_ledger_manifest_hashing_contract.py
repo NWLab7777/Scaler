@@ -8,7 +8,7 @@ import sys
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-MIGRATION = ROOT / "supabase/migrations/202607250037_ac07_ledger_manifest_hashing.sql"
+MIGRATION = ROOT / "supabase/migrations/20260726034858_ac07_ledger_manifest_hashing.sql"
 SEED = ROOT / "supabase/seed_ac07_ledger_manifest_hashing.sql"
 ACCEPTANCE = ROOT / "tests/ac07_ledger_manifest_hashing_acceptance.sql"
 RUNNER = ROOT / "scripts/test_ac07_ledger_manifest_hashing.sh"

@@ -7,8 +7,8 @@ python3 "${repo_root}/scripts/check_ac01_contract.py"
 python3 "${repo_root}/scripts/check_ac07_canonical_export_contract.py"
 
 sql_files=(
-  "${repo_root}/supabase/migrations/202607250001_ac01_knowledge_ledger.sql"
-  "${repo_root}/supabase/migrations/202607250036_ac07_canonical_export.sql"
+  "${repo_root}/supabase/migrations/20260726033822_ac01_knowledge_ledger.sql"
+  "${repo_root}/supabase/migrations/20260726034852_ac07_canonical_export.sql"
   "${repo_root}/supabase/seed.sql"
   "${repo_root}/supabase/seed_ac07_canonical_export.sql"
   "${repo_root}/tests/ac07_canonical_export_acceptance.sql"

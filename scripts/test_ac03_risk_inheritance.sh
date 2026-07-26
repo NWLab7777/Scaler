@@ -6,9 +6,9 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 python3 "${repo_root}/scripts/check_ac03_risk_inheritance_contract.py"
 
 sql_files=(
-  "${repo_root}/supabase/migrations/202607250001_ac01_knowledge_ledger.sql"
-  "${repo_root}/supabase/migrations/202607250016_ac04_temporal_evolution.sql"
-  "${repo_root}/supabase/migrations/202607250019_ac03_risk_inheritance.sql"
+  "${repo_root}/supabase/migrations/20260726033822_ac01_knowledge_ledger.sql"
+  "${repo_root}/supabase/migrations/20260726034147_ac04_temporal_evolution.sql"
+  "${repo_root}/supabase/migrations/20260726034151_ac03_risk_inheritance.sql"
   "${repo_root}/supabase/seed.sql"
   "${repo_root}/supabase/seed_ac04_temporal_evolution.sql"
   "${repo_root}/supabase/seed_ac03_risk_inheritance.sql"

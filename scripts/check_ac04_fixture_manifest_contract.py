@@ -7,7 +7,7 @@ import sys
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-MIGRATION = ROOT / "supabase/migrations/202607250015_ac04_fixture_manifest.sql"
+MIGRATION = ROOT / "supabase/migrations/20260726034145_ac04_fixture_manifest.sql"
 SEED = ROOT / "supabase/seed_ac04_fixture_manifest.sql"
 ACCEPTANCE = ROOT / "tests/ac04_fixture_manifest_contract.sql"
 RUNNER = ROOT / "scripts/test_ac04_fixture_manifest_contract.sh"
@@ -69,7 +69,7 @@ def main() -> int:
         require(files[ACCEPTANCE], token, ACCEPTANCE)
 
     for token in (
-        "202607250015_ac04_fixture_manifest.sql",
+        "20260726034145_ac04_fixture_manifest.sql",
         "seed_ac04_fixture_manifest.sql",
         "ac04_fixture_manifest_contract.sql",
     ):

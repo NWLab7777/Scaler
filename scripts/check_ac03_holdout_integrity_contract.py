@@ -6,7 +6,7 @@ import sys
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-MIGRATION = ROOT / "supabase/migrations/202607250012_ac03_holdout_integrity.sql"
+MIGRATION = ROOT / "supabase/migrations/20260726034141_ac03_holdout_integrity.sql"
 SEED = ROOT / "supabase/seed_ac03_holdout_integrity.sql"
 ACCEPTANCE = ROOT / "tests/ac03_holdout_integrity_acceptance.sql"
 RUNNER = ROOT / "scripts/test_ac03_holdout_integrity.sh"
@@ -63,7 +63,7 @@ def main() -> int:
         require(files[ACCEPTANCE], token, ACCEPTANCE)
 
     for token in (
-        "202607250012_ac03_holdout_integrity.sql",
+        "20260726034141_ac03_holdout_integrity.sql",
         "seed_ac03_holdout_integrity.sql",
         "ac03_holdout_integrity_acceptance.sql",
     ):

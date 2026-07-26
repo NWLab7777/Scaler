@@ -82,7 +82,7 @@ def main() -> int:
         require(acceptance, token, ACCEPTANCE)
 
     for token in (
-        "202607250001_ac01_knowledge_ledger.sql",
+        "20260726033822_ac01_knowledge_ledger.sql",
         "supabase/seed.sql",
         "tests/ac01_non_tacit_pipeline_acceptance.sql",
     ):

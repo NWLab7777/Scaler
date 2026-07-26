@@ -7,8 +7,8 @@ import sys
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-NOTION_MIGRATION = ROOT / "supabase/migrations/202607250004_ac02_notion_authorization_matrix.sql"
-REGISTRY_MIGRATION = ROOT / "supabase/migrations/202607250005_ac02_fixture_registry.sql"
+NOTION_MIGRATION = ROOT / "supabase/migrations/20260726033826_ac02_notion_authorization_matrix.sql"
+REGISTRY_MIGRATION = ROOT / "supabase/migrations/20260726033828_ac02_fixture_registry.sql"
 SEED = ROOT / "supabase/seed_ac02_notion_authorization_matrix.sql"
 ACCEPTANCE = ROOT / "tests/ac02_fixture_registry_acceptance.sql"
 

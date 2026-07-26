@@ -6,7 +6,7 @@ import sys
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-MIGRATION = ROOT / "supabase/migrations/202607250016_ac04_temporal_evolution.sql"
+MIGRATION = ROOT / "supabase/migrations/20260726034147_ac04_temporal_evolution.sql"
 SEED = ROOT / "supabase/seed_ac04_temporal_evolution.sql"
 ACCEPTANCE = ROOT / "tests/ac04_alternative_dissent_acceptance.sql"
 RUNNER = ROOT / "scripts/test_ac04_alternative_dissent.sh"
@@ -61,8 +61,8 @@ def main() -> int:
         require(files[ACCEPTANCE], token, ACCEPTANCE)
 
     for token in (
-        "202607250001_ac01_knowledge_ledger.sql",
-        "202607250016_ac04_temporal_evolution.sql",
+        "20260726033822_ac01_knowledge_ledger.sql",
+        "20260726034147_ac04_temporal_evolution.sql",
         "seed_ac04_temporal_evolution.sql",
         "ac04_alternative_dissent_acceptance.sql",
     ):

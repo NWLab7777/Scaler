@@ -9,7 +9,7 @@ import sys
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-MIGRATION = ROOT / "supabase/migrations/202607250029_ac06_production_shadow.sql"
+MIGRATION = ROOT / "supabase/migrations/20260726034448_ac06_production_shadow.sql"
 SEED = ROOT / "supabase/seed_ac06_production_shadow.sql"
 ACCEPTANCE = ROOT / "tests/ac06_production_shadow_acceptance.sql"
 RUNNER = ROOT / "scripts/test_ac06_production_shadow.sh"

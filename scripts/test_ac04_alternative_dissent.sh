@@ -8,8 +8,8 @@ python3 "${repo_root}/scripts/check_ac04_temporal_evolution_contract.py"
 python3 "${repo_root}/scripts/check_ac04_alternative_dissent_contract.py"
 
 sql_files=(
-  "${repo_root}/supabase/migrations/202607250001_ac01_knowledge_ledger.sql"
-  "${repo_root}/supabase/migrations/202607250016_ac04_temporal_evolution.sql"
+  "${repo_root}/supabase/migrations/20260726033822_ac01_knowledge_ledger.sql"
+  "${repo_root}/supabase/migrations/20260726034147_ac04_temporal_evolution.sql"
   "${repo_root}/supabase/seed.sql"
   "${repo_root}/supabase/seed_ac04_temporal_evolution.sql"
   "${repo_root}/tests/ac04_alternative_dissent_acceptance.sql"

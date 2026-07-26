@@ -6,7 +6,7 @@ import sys
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-MIGRATION = ROOT / "supabase/migrations/202607250010_ac03_u07_resolution.sql"
+MIGRATION = ROOT / "supabase/migrations/20260726033835_ac03_u07_resolution.sql"
 SEED = ROOT / "supabase/seed_ac03_u07_resolution.sql"
 ACCEPTANCE = ROOT / "tests/ac03_u07_resolution_acceptance.sql"
 RUNNER = ROOT / "scripts/test_ac03_u07_resolution.sh"
@@ -59,7 +59,7 @@ def main() -> int:
         require(files[ACCEPTANCE], token, ACCEPTANCE)
 
     for token in (
-        "202607250010_ac03_u07_resolution.sql",
+        "20260726033835_ac03_u07_resolution.sql",
         "seed_ac03_u07_resolution.sql",
         "ac03_u07_resolution_acceptance.sql",
     ):

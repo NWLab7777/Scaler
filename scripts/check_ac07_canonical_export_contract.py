@@ -8,7 +8,7 @@ import sys
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-MIGRATION = ROOT / "supabase/migrations/202607250036_ac07_canonical_export.sql"
+MIGRATION = ROOT / "supabase/migrations/20260726034852_ac07_canonical_export.sql"
 SEED = ROOT / "supabase/seed_ac07_canonical_export.sql"
 ACCEPTANCE = ROOT / "tests/ac07_canonical_export_acceptance.sql"
 RUNNER = ROOT / "scripts/test_ac07_canonical_export.sh"

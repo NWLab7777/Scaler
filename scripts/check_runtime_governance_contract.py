@@ -8,19 +8,19 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 MIGRATIONS = (
-    ROOT / "supabase/migrations/20260726012615_production_approval_gates.sql",
-    ROOT / "supabase/migrations/20260726012629_retention_and_storage_backup_policy.sql",
-    ROOT / "supabase/migrations/20260726012630_recovery_drill_evidence.sql",
-    ROOT / "supabase/migrations/20260726012631_dreaming_runtime_policy.sql",
+    ROOT / "supabase/migrations/20260726035226_production_approval_gates.sql",
+    ROOT / "supabase/migrations/20260726035232_retention_and_storage_backup_policy.sql",
+    ROOT / "supabase/migrations/20260726035238_recovery_drill_evidence.sql",
+    ROOT / "supabase/migrations/20260726035244_dreaming_runtime_policy.sql",
 )
-EVIDENCE_MIGRATION = ROOT / "supabase/migrations/20260726020444_evidence_provenance_replacement.sql"
-ATTESTATION_MIGRATION = ROOT / "supabase/migrations/20260726042552_observed_environment_attestation.sql"
-CUTOVER_MIGRATION = ROOT / "supabase/migrations/20260726042604_production_restore_cutover.sql"
-AUTH_IDENTITY_MIGRATION = ROOT / "supabase/migrations/20260726043000_authenticated_approval_identities.sql"
-AUTH_OVERLAP_MIGRATION = ROOT / "supabase/migrations/20260726043100_actor_auth_binding_overlap_constraints.sql"
-ATTESTATION_BINDING_MIGRATION = ROOT / "supabase/migrations/20260726043200_attestation_approval_payload_binding.sql"
-ATTESTATION_TIMESTAMP_MIGRATION = ROOT / "supabase/migrations/20260726043300_attestation_timestamp_canonicalization.sql"
-AUDIT_REMEDIATION_MIGRATION = ROOT / "supabase/migrations/20260726050000_audit_remediation.sql"
+EVIDENCE_MIGRATION = ROOT / "supabase/migrations/20260726035250_evidence_provenance_replacement.sql"
+ATTESTATION_MIGRATION = ROOT / "supabase/migrations/20260726064450_observed_environment_attestation.sql"
+CUTOVER_MIGRATION = ROOT / "supabase/migrations/20260726064451_production_restore_cutover.sql"
+AUTH_IDENTITY_MIGRATION = ROOT / "supabase/migrations/20260726064453_authenticated_approval_identities.sql"
+AUTH_OVERLAP_MIGRATION = ROOT / "supabase/migrations/20260726064454_actor_auth_binding_overlap_constraints.sql"
+ATTESTATION_BINDING_MIGRATION = ROOT / "supabase/migrations/20260726064456_attestation_approval_payload_binding.sql"
+ATTESTATION_TIMESTAMP_MIGRATION = ROOT / "supabase/migrations/20260726064457_attestation_timestamp_canonicalization.sql"
+AUDIT_REMEDIATION_MIGRATION = ROOT / "supabase/migrations/20260726092240_audit_remediation_deploy.sql"
 ACCEPTANCE = ROOT / "tests/runtime_governance_acceptance.sql"
 PRODUCTION_BOOTSTRAP = ROOT / "supabase/seed_production_bootstrap.sql"
 EVIDENCE_SEED = ROOT / "supabase/seed_runtime_governance_evidence.sql"

@@ -7,11 +7,11 @@ import sys
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-CORE_MIGRATION = ROOT / "supabase/migrations/202607250001_ac01_knowledge_ledger.sql"
-MIGRATION = ROOT / "supabase/migrations/202607250017_ac04_structure_lifecycle.sql"
+CORE_MIGRATION = ROOT / "supabase/migrations/20260726033822_ac01_knowledge_ledger.sql"
+MIGRATION = ROOT / "supabase/migrations/20260726034148_ac04_structure_lifecycle.sql"
 SEED = ROOT / "supabase/seed_ac04_structure_lifecycle.sql"
 ACCEPTANCE = ROOT / "tests/ac04_structure_lifecycle_acceptance.sql"
-HARDENING_MIGRATION = ROOT / "supabase/migrations/202607250024_ac04_structure_human_use_gate.sql"
+HARDENING_MIGRATION = ROOT / "supabase/migrations/20260726034441_ac04_structure_human_use_gate.sql"
 
 
 def require(text: str, token: str, source: pathlib.Path) -> None:

@@ -7,8 +7,8 @@ python3 "${repo_root}/scripts/check_ac01_contract.py"
 python3 "${repo_root}/scripts/check_ac04_fixture_manifest_contract.py"
 
 sql_files=(
-  "${repo_root}/supabase/migrations/202607250001_ac01_knowledge_ledger.sql"
-  "${repo_root}/supabase/migrations/202607250015_ac04_fixture_manifest.sql"
+  "${repo_root}/supabase/migrations/20260726033822_ac01_knowledge_ledger.sql"
+  "${repo_root}/supabase/migrations/20260726034145_ac04_fixture_manifest.sql"
   "${repo_root}/supabase/seed.sql"
   "${repo_root}/supabase/seed_ac04_fixture_manifest.sql"
   "${repo_root}/tests/ac04_fixture_manifest_contract.sql"

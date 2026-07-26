@@ -7,7 +7,7 @@ import sys
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-MIGRATION = ROOT / "supabase/migrations/202607250038_ac07_portable_restore.sql"
+MIGRATION = ROOT / "supabase/migrations/20260726034906_ac07_portable_restore.sql"
 SEED = ROOT / "supabase/seed_ac07_portable_restore.sql"
 ACCEPTANCE = ROOT / "tests/ac07_portable_restore_acceptance.sql"
 RUNNER = ROOT / "scripts/test_ac07_portable_restore.sh"

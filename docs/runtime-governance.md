@@ -21,6 +21,10 @@ Production initialization uses `seed_production_bootstrap.sql` first. `supabase/
 
 The runtime-governance migrations are reviewed artifacts on `ai-development`. Applying them to the linked Supabase project, creating or restoring projects, enabling paid PITR, configuring external Storage backup, and starting production Dreaming remain explicit operator actions.
 
+The linked `Scaler` project uses PostgreSQL 17. The committed migration timestamps through `20260726064457` mirror the versions already recorded by the remote project when those migrations were originally applied through MCP. Do not retimestamp, edit, or repair those applied versions. Every later schema change must be a new forward migration created by `supabase migration new`.
+
+Ignored `* 2.sql` recovery copies can still be discovered by the Supabase CLI even though Git ignores them. Run remote migration listing and `db push` only from a clean checkout or a `git archive` of a reviewed commit. Never delete or treat those local recovery copies as canonical migration input.
+
 Before deployment:
 
 1. Review the migration diff and run `./scripts/test_runtime_governance.sh`.
@@ -29,6 +33,7 @@ Before deployment:
 4. Confirm that every new table has RLS enabled and that no client role has direct writes. Application writes must use narrowly granted server-side functions or a controlled backend role.
 5. Record the deployed migration version and commit SHA as an operational artifact.
 6. Apply `seed_production_bootstrap.sql` once, then apply `seed_runtime_governance_evidence.sql` once to retain the initial acceptance evidence as explicitly ineligible lineage roots.
+7. Run `scripts/schema_fingerprint.sql` against both the reviewed migration build and the linked project. Investigate every category-count or category-hash difference before deployment; environment-conditional objects such as the `auth.users` foreign key must be documented rather than silently ignored.
 
 ## Database-owner trust boundary
 
