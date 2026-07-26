@@ -20,23 +20,14 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function acceptedSecrets(): string[] {
-  const values = [Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")];
-  const configured = Deno.env.get("SUPABASE_SECRET_KEYS");
-  if (configured) {
-    try {
-      const parsed = JSON.parse(configured) as Record<string, string>;
-      values.push(...Object.values(parsed));
-    } catch {
-      return values.filter((value): value is string => Boolean(value));
-    }
-  }
-  return values.filter((value): value is string => Boolean(value));
-}
-
-function serviceAuthorized(request: Request): boolean {
+async function serviceAuthorized(request: Request): Promise<boolean> {
   const candidate = request.headers.get("apikey");
-  return Boolean(candidate && acceptedSecrets().includes(candidate));
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  if (!candidate || !supabaseUrl) return false;
+  const probe = await fetch(`${supabaseUrl}/auth/v1/admin/users?page=1&per_page=1`, {
+    headers: { apikey: candidate, authorization: `Bearer ${candidate}` },
+  });
+  return probe.ok;
 }
 
 function canonicalJson(value: unknown): string {
@@ -178,7 +169,9 @@ async function ingestSnapshot(snapshot: Snapshot, serviceKey: string): Promise<u
 
 Deno.serve(async (request: Request) => {
   if (request.method !== "POST") return new Response(null, { status: 405 });
-  if (!serviceAuthorized(request)) return jsonResponse({ error: "service authentication required" }, 401);
+  if (!await serviceAuthorized(request)) {
+    return jsonResponse({ error: "service authentication required" }, 401);
+  }
   const serviceKey = request.headers.get("apikey") as string;
 
   try {

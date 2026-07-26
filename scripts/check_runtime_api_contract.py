@@ -54,6 +54,7 @@ def main() -> int:
         'const DATA_SOURCE_IDS = new Set([',
         'const NOTION_VERSION = "2026-03-11"',
         'mode === "ingest_payloads"',
+        "/auth/v1/admin/users?page=1&per_page=1",
         "/storage/v1/object/knowledge-artifacts-private/",
         "/rest/v1/rpc/scaler_ingest_notion_page",
     ):
