@@ -70,8 +70,9 @@ The next validation found one unvalidated check constraint,
 `production_restore_requests_target_project_ref_check`. Migration
 `20260726201158_validate_restore_target_project_constraint.sql` validates it.
 The final drills loaded the recovery point and then applied that forward
-migration before validation. The migration still requires deployment to the
-linked project after this evidence record is committed.
+migration before validation. The migration was later deployed and remotely
+verified; see `2026-07-26-runtime-rpc-acl-deploy.md` for the post-deployment
+constraint and restore-gate observation.
 
 ## Final isolated restore executions
 
