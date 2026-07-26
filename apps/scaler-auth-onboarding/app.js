@@ -24,7 +24,8 @@
   }
 
   const fragment = new URLSearchParams(window.location.hash.slice(1));
-  const callbackError = fragment.get("error_description") || fragment.get("error");
+  const callbackError = fragment.get("error_description") ||
+    fragment.get("error");
   accessToken = fragment.get("access_token");
   const flowType = fragment.get("type");
   window.history.replaceState(
@@ -36,12 +37,17 @@
   if (callbackError) {
     clearSensitiveState();
     setStatus("인증 링크를 처리하지 못했습니다: " + callbackError, "error");
-  } else if (accessToken && (flowType === "invite" || flowType === "recovery")) {
+  } else if (
+    accessToken && (flowType === "invite" || flowType === "recovery")
+  ) {
     form.hidden = false;
     setStatus("인증 링크를 확인했습니다. 새 비밀번호를 설정하세요.", "success");
   } else {
     clearSensitiveState();
-    setStatus("유효한 최신 초대 또는 복구 링크를 이 브라우저에서 여세요.", "error");
+    setStatus(
+      "유효한 최신 초대 또는 복구 링크를 이 브라우저에서 여세요.",
+      "error",
+    );
   }
 
   form.addEventListener("submit", async (event) => {
@@ -102,7 +108,9 @@
       );
     } catch (error) {
       setStatus(
-        error instanceof Error ? error.message : "알 수 없는 오류가 발생했습니다.",
+        error instanceof Error
+          ? error.message
+          : "알 수 없는 오류가 발생했습니다.",
         "error",
       );
     } finally {

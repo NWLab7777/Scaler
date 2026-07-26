@@ -22,7 +22,7 @@ file_size_limit = "50MiB"
 allowed_mime_types = ["text/plain", "application/json", "application/schema+json"]
 
 [functions.scaler-mcp]
-verify_jwt = true
+verify_jwt = false
 
 [functions.notion-collector]
 verify_jwt = false

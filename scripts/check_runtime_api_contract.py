@@ -13,6 +13,15 @@ MCP = ROOT / "supabase/functions/scaler-mcp/index.ts"
 COLLECTOR = ROOT / "supabase/functions/notion-collector/index.ts"
 ONBOARDING_HTML = ROOT / "apps/scaler-auth-onboarding/index.html"
 ONBOARDING_JS = ROOT / "apps/scaler-auth-onboarding/app.js"
+OAUTH_CONSENT_HTML = ROOT / "apps/scaler-auth-onboarding/oauth/consent/index.html"
+OAUTH_CONSENT_JS = ROOT / "apps/scaler-auth-onboarding/oauth/consent/app.js"
+OAUTH_RESOURCE = (
+    ROOT
+    / "apps/scaler-auth-onboarding/public/.well-known/oauth-protected-resource"
+)
+ONBOARDING_PACKAGE = ROOT / "apps/scaler-auth-onboarding/package.json"
+ONBOARDING_LOCK = ROOT / "apps/scaler-auth-onboarding/package-lock.json"
+ONBOARDING_VITE = ROOT / "apps/scaler-auth-onboarding/vite.config.js"
 ONBOARDING_VERCEL = ROOT / "apps/scaler-auth-onboarding/vercel.json"
 CONFIG = ROOT / "supabase/config.toml"
 
@@ -33,6 +42,12 @@ def main() -> int:
             COLLECTOR,
             ONBOARDING_HTML,
             ONBOARDING_JS,
+            OAUTH_CONSENT_HTML,
+            OAUTH_CONSENT_JS,
+            OAUTH_RESOURCE,
+            ONBOARDING_PACKAGE,
+            ONBOARDING_LOCK,
+            ONBOARDING_VITE,
             ONBOARDING_VERCEL,
             CONFIG,
         )
@@ -81,6 +96,10 @@ def main() -> int:
         'const MCP_PROTOCOL_VERSION = "2025-11-25"',
         'name: "search_approved_knowledge"',
         "originAllowed(request)",
+        "RESOURCE_METADATA_URL",
+        '"WWW-Authenticate": bearerChallenge',
+        "/auth/v1/user",
+        "validateAccessToken(request)",
         "/rest/v1/rpc/scaler_query_approved",
         "additionalProperties: false",
     ):
@@ -111,13 +130,59 @@ def main() -> int:
                 f"{ONBOARDING_JS.relative_to(ROOT)} must not use {forbidden}"
             )
     for token in (
-        '<script src="/app.js" defer></script>',
+        '<script src="/app.js" type="module"></script>',
         'autocomplete="new-password"',
         'minlength="14"',
         "토큰은 서버로 전송하거나 브라우저 저장소에 보관하지 않으며",
     ):
         require(files[ONBOARDING_HTML], token, ONBOARDING_HTML)
     for token in (
+        "Scaler MCP 연결 승인",
+        'id="login-form"',
+        'id="consent"',
+        'id="approve"',
+        'id="deny"',
+    ):
+        require(files[OAUTH_CONSENT_HTML], token, OAUTH_CONSENT_HTML)
+    for token in (
+        'from "@supabase/supabase-js"',
+        "persistSession: false",
+        'allowedScopes: new Set(["email"])',
+        "getAuthorizationDetails",
+        "approveAuthorization",
+        "denyAuthorization",
+        "signInWithPassword",
+        "skipBrowserRedirect: true",
+    ):
+        require(files[OAUTH_CONSENT_JS], token, OAUTH_CONSENT_JS)
+    for forbidden in ("localStorage", "sessionStorage", "console.log", "innerHTML"):
+        if forbidden in files[OAUTH_CONSENT_JS]:
+            raise AssertionError(
+                f"{OAUTH_CONSENT_JS.relative_to(ROOT)} must not use {forbidden}"
+            )
+    for token in (
+        '"resource": "https://hdqqfodlmiratsgohaft.supabase.co/functions/v1/scaler-mcp"',
+        '"https://hdqqfodlmiratsgohaft.supabase.co/auth/v1"',
+        '"scopes_supported"',
+        '"email"',
+    ):
+        require(files[OAUTH_RESOURCE], token, OAUTH_RESOURCE)
+    for token in (
+        '"@supabase/supabase-js": "2.110.8"',
+        '"vite": "8.1.5"',
+    ):
+        require(files[ONBOARDING_PACKAGE], token, ONBOARDING_PACKAGE)
+        require(files[ONBOARDING_LOCK], token, ONBOARDING_LOCK)
+    for token in (
+        'onboarding: resolve(import.meta.dirname, "index.html")',
+        'consent: resolve(import.meta.dirname, "oauth/consent/index.html")',
+    ):
+        require(files[ONBOARDING_VITE], token, ONBOARDING_VITE)
+    for token in (
+        '"buildCommand": "npm run build"',
+        '"outputDirectory": "dist"',
+        '"source": "/.well-known/oauth-protected-resource"',
+        '"value": "application/json; charset=utf-8"',
         '"source": "/(.*)"',
         '"value": "no-store, max-age=0"',
         "script-src 'self';",
@@ -127,7 +192,7 @@ def main() -> int:
     ):
         require(files[ONBOARDING_VERCEL], token, ONBOARDING_VERCEL)
 
-    require(files[CONFIG], "[functions.scaler-mcp]", CONFIG)
+    require(files[CONFIG], "[functions.scaler-mcp]\nverify_jwt = false", CONFIG)
     require(files[CONFIG], "[functions.notion-collector]", CONFIG)
 
     print(
