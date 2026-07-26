@@ -8,6 +8,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 MIGRATION = ROOT / "supabase/migrations/20260726102931_runtime_api_and_notion_ingestion.sql"
 ACL_MIGRATION = ROOT / "supabase/migrations/20260726113750_restrict_runtime_rpc_acl.sql"
+SESSION_MIGRATION = ROOT / "supabase/migrations/20260726122808_enforce_runtime_session_presence.sql"
 MCP = ROOT / "supabase/functions/scaler-mcp/index.ts"
 COLLECTOR = ROOT / "supabase/functions/notion-collector/index.ts"
 CONFIG = ROOT / "supabase/config.toml"
@@ -21,7 +22,7 @@ def require(text: str, token: str, source: pathlib.Path) -> None:
 def main() -> int:
     files = {
         path: path.read_text(encoding="utf-8")
-        for path in (MIGRATION, ACL_MIGRATION, MCP, COLLECTOR, CONFIG)
+        for path in (MIGRATION, ACL_MIGRATION, SESSION_MIGRATION, MCP, COLLECTOR, CONFIG)
     }
     if files[MIGRATION].count("$$") % 2:
         raise AssertionError("runtime API migration has unbalanced dollar quotes")
@@ -52,6 +53,16 @@ def main() -> int:
         "revoke all on function public.scaler_query_approved(text, integer) from service_role",
     ):
         require(files[ACL_MIGRATION], token, ACL_MIGRATION)
+
+    for token in (
+        "create function scaler.current_request_auth_session_id",
+        "create function scaler.current_request_session_is_active",
+        "to_regclass('auth.sessions') is null",
+        "select 1 from auth.sessions where id = $1 and user_id = $2",
+        "not scaler.current_request_session_is_active()",
+        "revoke all on function scaler.current_request_session_is_active() from public",
+    ):
+        require(files[SESSION_MIGRATION], token, SESSION_MIGRATION)
 
     for token in (
         'const MCP_PROTOCOL_VERSION = "2025-11-25"',

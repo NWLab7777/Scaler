@@ -38,6 +38,10 @@ $$;
 
 create schema auth;
 create table auth.users (id uuid primary key);
+create table auth.sessions (
+  id uuid primary key,
+  user_id uuid not null references auth.users (id)
+);
 create schema storage;
 create table storage.objects (bucket_id text not null, name text not null, primary key (bucket_id, name));
 
@@ -46,6 +50,12 @@ insert into auth.users values
   ('e6000000-0000-0000-0000-000000000002'),
   ('e6000000-0000-0000-0000-000000000003'),
   ('e6000000-0000-0000-0000-000000000099');
+
+insert into auth.sessions values
+  ('e6050000-0000-0000-0000-000000000001', 'e6000000-0000-0000-0000-000000000001'),
+  ('e6050000-0000-0000-0000-000000000002', 'e6000000-0000-0000-0000-000000000002'),
+  ('e6050000-0000-0000-0000-000000000003', 'e6000000-0000-0000-0000-000000000003'),
+  ('e6050000-0000-0000-0000-000000000099', 'e6000000-0000-0000-0000-000000000099');
 
 insert into scaler.actors values (
   '00000000-0000-0000-0000-000000000101', 'agent',
@@ -81,7 +91,7 @@ insert into scaler.governance_transitions values (
 );
 
 select set_config('request.jwt.claims',
-  '{"role":"authenticated","sub":"e6000000-0000-0000-0000-000000000001"}', false);
+  '{"role":"authenticated","sub":"e6000000-0000-0000-0000-000000000001","session_id":"e6050000-0000-0000-0000-000000000001"}', false);
 insert into scaler.approval_votes (
   approval_vote_id, transition_id, approver_actor_id, approver_role,
   outcome, satisfies_requirement_keys, decided_at, rationale
@@ -93,7 +103,7 @@ insert into scaler.approval_votes (
 );
 
 select set_config('request.jwt.claims',
-  '{"role":"authenticated","sub":"e6000000-0000-0000-0000-000000000002"}', false);
+  '{"role":"authenticated","sub":"e6000000-0000-0000-0000-000000000002","session_id":"e6050000-0000-0000-0000-000000000002"}', false);
 insert into scaler.approval_votes (
   approval_vote_id, transition_id, approver_actor_id, approver_role,
   outcome, satisfies_requirement_keys, decided_at, rationale
@@ -133,8 +143,48 @@ begin
 end;
 $$;
 
+delete from auth.sessions
+where id = 'e6050000-0000-0000-0000-000000000002';
+
+do $$
+begin
+  begin
+    perform public.scaler_whoami();
+    raise exception 'logged-out session unexpectedly resolved a bound actor';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.scaler_query_approved('', 20);
+    raise exception 'logged-out session unexpectedly queried approved knowledge';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform scaler.require_request_actor_binding(
+      '00000000-0000-0000-0000-000000000002'
+    );
+    raise exception 'logged-out session unexpectedly passed approval identity validation';
+  exception when insufficient_privilege then null;
+  end;
+  if (select count(*) from scaler.runtime_query_executions) <> 1 then
+    raise exception 'rejected logged-out query unexpectedly created an audit row';
+  end if;
+end;
+$$;
+
 select set_config('request.jwt.claims',
-  '{"role":"authenticated","sub":"e6000000-0000-0000-0000-000000000099"}', false);
+  '{"role":"authenticated","sub":"e6000000-0000-0000-0000-000000000002"}', false);
+do $$
+begin
+  begin
+    perform public.scaler_whoami();
+    raise exception 'JWT without session_id unexpectedly resolved a bound actor';
+  exception when insufficient_privilege then null;
+  end;
+end;
+$$;
+
+select set_config('request.jwt.claims',
+  '{"role":"authenticated","sub":"e6000000-0000-0000-0000-000000000099","session_id":"e6050000-0000-0000-0000-000000000099"}', false);
 do $$
 begin
   begin
