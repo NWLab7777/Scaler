@@ -10,7 +10,10 @@ MIGRATION = ROOT / "supabase/migrations/20260726102931_runtime_api_and_notion_in
 ACL_MIGRATION = ROOT / "supabase/migrations/20260726113750_restrict_runtime_rpc_acl.sql"
 SESSION_MIGRATION = ROOT / "supabase/migrations/20260726123455_enforce_runtime_session_presence.sql"
 GRANT_APPROVAL_MIGRATION = (
-    ROOT / "supabase/migrations/20260726163239_runtime_query_grant_approval.sql"
+    ROOT / "supabase/migrations/20260726164920_runtime_query_grant_approval.sql"
+)
+GRANT_INDEX_MIGRATION = (
+    ROOT / "supabase/migrations/20260726165138_runtime_query_grant_indexes.sql"
 )
 MCP = ROOT / "supabase/functions/scaler-mcp/index.ts"
 COLLECTOR = ROOT / "supabase/functions/notion-collector/index.ts"
@@ -42,6 +45,7 @@ def main() -> int:
             ACL_MIGRATION,
             SESSION_MIGRATION,
             GRANT_APPROVAL_MIGRATION,
+            GRANT_INDEX_MIGRATION,
             MCP,
             COLLECTOR,
             ONBOARDING_HTML,
@@ -60,6 +64,15 @@ def main() -> int:
         raise AssertionError("runtime API migration has unbalanced dollar quotes")
     if files[GRANT_APPROVAL_MIGRATION].count("$$") % 2:
         raise AssertionError("query-grant approval migration has unbalanced dollar quotes")
+
+    for token in (
+        "runtime_query_grant_requests_actor_idx",
+        "runtime_query_grant_requests_requester_idx",
+        "runtime_query_grant_requests_owner_idx",
+        "runtime_query_grant_confirmations_actor_idx",
+        "runtime_query_grant_finalizations_actor_idx",
+    ):
+        require(files[GRANT_INDEX_MIGRATION], token, GRANT_INDEX_MIGRATION)
 
     for token in (
         "create table scaler.notion_ingestion_access_decisions",
