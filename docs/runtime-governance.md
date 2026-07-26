@@ -59,6 +59,15 @@ U02 remains open until all of the following are observed in the deployed ledger:
 
 Use a separate recovery project or isolated PostgreSQL environment. A Supabase preview branch without production data is not sufficient recovery evidence.
 
+When the isolated target is vanilla PostgreSQL rather than Supabase, provision
+the Supabase compatibility dependencies before loading the schema: create the
+`extensions` schema, install `pgcrypto` and `btree_gist` into it, and create an
+isolated `auth.users(id uuid primary key)` compatibility table so the production
+Auth foreign key can be restored and validated. The compatibility table is only
+for an isolated drill; it is never an alternative to Supabase Auth in production.
+After loading the schema and data dumps, apply every reviewed forward migration
+that is newer than the recovery point before running the validation checks.
+
 For each drill:
 
 1. Select a documented recovery point and backup reference. The two qualifying drills must use different recovery points and isolated environment references.
