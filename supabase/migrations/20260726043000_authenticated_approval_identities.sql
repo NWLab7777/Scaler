@@ -40,6 +40,8 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  auth_user_exists boolean;
 begin
   if not exists (
     select 1
@@ -61,13 +63,19 @@ begin
     raise exception 'acceptance identity bindings are limited to the isolated acceptance database owner'
       using errcode = '42501';
   end if;
-  if new.identity_source = 'supabase_auth'
-     and to_regclass('auth.users') is not null
-     and not exists (
-       select 1 from auth.users auth_user where auth_user.id = new.auth_user_id
-     ) then
-    raise exception 'actor authentication binding does not reference a Supabase Auth user'
-      using errcode = '23503';
+  if new.identity_source = 'supabase_auth' then
+    if to_regclass('auth.users') is not null then
+      execute 'select exists (select 1 from auth.users where id = $1)'
+      into auth_user_exists
+      using new.auth_user_id;
+      if not auth_user_exists then
+        raise exception 'actor authentication binding does not reference a Supabase Auth user'
+          using errcode = '23503';
+      end if;
+    elsif current_database() <> 'scaler_acceptance' then
+      raise exception 'Supabase Auth identity table is unavailable outside acceptance'
+        using errcode = '55000';
+    end if;
   end if;
   if exists (
     select 1
