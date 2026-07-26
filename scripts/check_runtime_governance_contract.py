@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import hashlib
 import pathlib
 import sys
 
@@ -12,7 +13,9 @@ MIGRATIONS = (
     ROOT / "supabase/migrations/20260726012630_recovery_drill_evidence.sql",
     ROOT / "supabase/migrations/20260726012631_dreaming_runtime_policy.sql",
 )
+EVIDENCE_MIGRATION = ROOT / "supabase/migrations/20260726020444_evidence_provenance_replacement.sql"
 ACCEPTANCE = ROOT / "tests/runtime_governance_acceptance.sql"
+EVIDENCE_SEED = ROOT / "supabase/seed_runtime_governance_evidence.sql"
 RUNNER = ROOT / "scripts/test_runtime_governance.sh"
 
 
@@ -22,7 +25,7 @@ def require(text: str, token: str, source: pathlib.Path) -> None:
 
 
 def main() -> int:
-    paths = (*MIGRATIONS, ACCEPTANCE, RUNNER)
+    paths = (*MIGRATIONS, EVIDENCE_MIGRATION, ACCEPTANCE, EVIDENCE_SEED, RUNNER)
     files = {path: path.read_text(encoding="utf-8") for path in paths}
     for source in (*MIGRATIONS, ACCEPTANCE):
         if files[source].count("$$") % 2:
@@ -87,6 +90,21 @@ def main() -> int:
         raise AssertionError("Dreaming migration must not define an authoritative-write stage")
 
     for token in (
+        "create table scaler.evidence_records",
+        "create view scaler.current_evidence_records",
+        "security_invoker = true",
+        "synthetic_acceptance",
+        "governance_eligible",
+        "supersedes_evidence_record_id",
+        "current_governance_evidence_exists",
+        "dreaming_metric_window_evidence_hash",
+        "require_unknown_slot_governance_evidence",
+        "require_dreaming_stage_governance_evidence",
+        "Synthetic acceptance evidence is permanently ineligible",
+    ):
+        require(files[EVIDENCE_MIGRATION], token, EVIDENCE_MIGRATION)
+
+    for token in (
         "one representative approval incorrectly satisfied a restore request",
         "one-time restore approval was reusable",
         "expired production restore request was executable",
@@ -101,8 +119,34 @@ def main() -> int:
         require(files[ACCEPTANCE], token, ACCEPTANCE)
 
     for token in (
+        "synthetic_acceptance",
+        "governance_eligible",
+        "e1000000-0000-0000-0000-000000000001",
+        "e1000000-0000-0000-0000-000000000002",
+        "e1000000-0000-0000-0000-000000000003",
+        "cannot close U02",
+        "cannot close U03",
+        "cannot promote Dreaming",
+    ):
+        require(files[EVIDENCE_SEED], token, EVIDENCE_SEED)
+    for slot, expected_hash in (
+        ("U02", "e6c8d3732814a66388c7f2d82ff5ac1f44b2e7315b001152d3d2d69bc7456a9d"),
+        ("U03", "5fd942417599a0a82180ea22799bea3f1f0a5868395101456d72f897a88c885f"),
+        ("U04", "b654bf1bbbf031b2c0641751369ba2d9fb6eeabb50111a9043892030e0a6d94a"),
+    ):
+        payload = (
+            f"Scaler runtime governance synthetic acceptance {slot} at "
+            "292860d3ca69983d72aa3010d309d6d67c1d5b99"
+        )
+        actual_hash = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+        if actual_hash != expected_hash:
+            raise AssertionError(f"{slot} synthetic evidence hash vector drifted")
+        require(files[EVIDENCE_SEED], expected_hash, EVIDENCE_SEED)
+
+    for token in (
         "supabase/migrations/*.sql",
         "seed_ac07_production_restore_policy.sql",
+        EVIDENCE_SEED.name,
         ACCEPTANCE.name,
         pathlib.Path(__file__).name,
     ):

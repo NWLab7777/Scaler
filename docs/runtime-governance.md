@@ -2,6 +2,18 @@
 
 This runbook separates implemented controls from production evidence. The acceptance suite proves that the database gates behave correctly inside a rolled-back isolated PostgreSQL transaction. Its two drills and four-week window are not Vernier production evidence and must never close U03 or promote Dreaming in a deployed ledger.
 
+## Evidence replacement lineage
+
+`evidence_records` keeps acceptance and observed evidence in one append-only lineage without treating them as equivalent:
+
+- `synthetic_acceptance` records are permanently `governance_eligible=false`;
+- an observed record resolves to a typed source row and a matching artifact hash;
+- observed evidence can replace the current earlier leaf only through `supersedes_evidence_record_id`;
+- U02/U03 closure and Dreaming D1 require a current observed, governance-eligible record created no later than the transition's effective time;
+- `current_evidence_records` shows the active leaf while preserving every replaced virtual or observed record.
+
+The checked-in `seed_runtime_governance_evidence.sql` records the initial U02, U03, and U04 acceptance results as ineligible virtual evidence. Actual backup, recovery, and four-week Dreaming observations replace those three records later; they are never edited or relabeled in place.
+
 ## Deployment boundary
 
 The four `20260726` migrations are reviewed artifacts on `ai-development`. Applying them to the linked Supabase project, creating or restoring projects, enabling paid PITR, configuring external Storage backup, and starting production Dreaming remain explicit operator actions.
@@ -13,6 +25,7 @@ Before deployment:
 3. Run Supabase database security and performance advisors against the deployed schema.
 4. Confirm that every new table has RLS enabled and that no client role has direct writes. Application writes must use narrowly granted server-side functions or a controlled backend role.
 5. Record the deployed migration version and commit SHA as an operational artifact.
+6. Apply `seed_runtime_governance_evidence.sql` once to retain the initial acceptance evidence as explicitly ineligible lineage roots.
 
 ## U02 retention and backup
 

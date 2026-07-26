@@ -13,6 +13,7 @@ sql_files=(
   "${repo_root}/supabase/seed_ac07_canonical_export.sql"
   "${repo_root}/supabase/seed_ac07_ledger_manifest_hashing.sql"
   "${repo_root}/supabase/seed_ac07_production_restore_policy.sql"
+  "${repo_root}/supabase/seed_runtime_governance_evidence.sql"
   "${repo_root}/tests/runtime_governance_acceptance.sql"
 )
 

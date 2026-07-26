@@ -145,19 +145,35 @@ insert into scaler.u02_closure_evidence values (
   '00000000-0000-0000-0000-000000000002'
 );
 
+insert into scaler.evidence_records (
+  evidence_record_id, evidence_kind, evidence_class, evidence_environment,
+  source_relation, source_record_id, artifact_hash, source_commit_sha,
+  governance_eligible, supersedes_evidence_record_id,
+  recorded_by_actor_id, recorded_at, rationale
+)
+select
+  'e2000000-0000-0000-0000-000000000001',
+  'u02_backup_readiness', 'observed', 'supabase_project',
+  'u02_closure_evidence', evidence.u02_closure_evidence_id, evidence.evidence_hash,
+  repeat('a', 40), true, 'e1000000-0000-0000-0000-000000000001',
+  '00000000-0000-0000-0000-000000000001', '2026-07-26T02:01:00Z',
+  'Acceptance transaction proves an observed record can replace the ineligible synthetic U02 leaf.'
+from scaler.u02_closure_evidence evidence
+where evidence.u02_closure_evidence_id = 'd2400000-0000-0000-0000-000000000001';
+
 insert into scaler.governance_transitions values (
   'd2500000-0000-0000-0000-000000000001', 'UnknownSlot:U02', 'open', 'closed',
   '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001',
-  'd2500000-0000-0000-0000-000000000101', '2026-07-26T01:31:00Z',
-  '2026-07-26T01:35:00Z', 'Close U02 with approved policy and observed backup evidence.', 'PASS'
+   'd2500000-0000-0000-0000-000000000101', '2026-07-26T02:02:00Z',
+   '2026-07-26T02:05:00Z', 'Close U02 with approved policy and observed backup evidence.', 'PASS'
 );
 insert into scaler.approval_votes values
   ('d2510000-0000-0000-0000-000000000001', 'd2500000-0000-0000-0000-000000000001',
    '00000000-0000-0000-0000-000000000001', 'ceo', 'approve', array['owner'],
-   '2026-07-26T01:33:00Z', 'CEO owns U02 closure.'),
+   '2026-07-26T02:03:00Z', 'CEO owns U02 closure.'),
   ('d2510000-0000-0000-0000-000000000002', 'd2500000-0000-0000-0000-000000000001',
    '00000000-0000-0000-0000-000000000002', 'cto', 'approve', array['cross_representative'],
-   '2026-07-26T01:34:00Z', 'CTO cross-approves U02 closure.');
+   '2026-07-26T02:04:00Z', 'CTO cross-approves U02 closure.');
 
 insert into scaler.production_restore_unknown_slot_decisions (
   unknown_slot_decision_id, unknown_slot_key, slot_status, predecessor_decision_id,
@@ -170,7 +186,7 @@ select
   '00000000-0000-0000-0000-000000000001',
   '00000000-0000-0000-0000-000000000001', evidence.evidence_hash,
   'Acceptance-only U02 closure inside a rolled-back transaction.',
-  '2026-07-26T01:36:00Z', 'd2500000-0000-0000-0000-000000000001',
+  '2026-07-26T02:06:00Z', 'd2500000-0000-0000-0000-000000000001',
   'U02ClosureEvidence', evidence.u02_closure_evidence_id
 from scaler.u02_closure_evidence evidence
 where evidence.u02_closure_evidence_id = 'd2400000-0000-0000-0000-000000000001';
@@ -225,6 +241,22 @@ insert into scaler.recovery_closure_evidence values (
   ),
   '00000000-0000-0000-0000-000000000001'
 );
+
+insert into scaler.evidence_records (
+  evidence_record_id, evidence_kind, evidence_class, evidence_environment,
+  source_relation, source_record_id, artifact_hash, source_commit_sha,
+  governance_eligible, supersedes_evidence_record_id,
+  recorded_by_actor_id, recorded_at, rationale
+)
+select
+  'e2000000-0000-0000-0000-000000000002',
+  'u03_recovery_readiness', 'observed', 'isolated_recovery',
+  'recovery_closure_evidence', evidence.recovery_closure_evidence_id, evidence.evidence_hash,
+  repeat('b', 40), true, 'e1000000-0000-0000-0000-000000000002',
+  '00000000-0000-0000-0000-000000000002', '2026-07-26T02:21:00Z',
+  'Acceptance transaction proves observed recovery evidence can replace the ineligible synthetic U03 leaf.'
+from scaler.recovery_closure_evidence evidence
+where evidence.recovery_closure_evidence_id = 'd3300000-0000-0000-0000-000000000001';
 
 insert into scaler.governance_transitions values (
   'd3400000-0000-0000-0000-000000000001', 'UnknownSlot:U03', 'open', 'closed',
@@ -410,44 +442,59 @@ insert into scaler.dreaming_metric_windows values (
   '2026-06-29T00:10:00Z', '00000000-0000-0000-0000-000000000002'
 );
 
+insert into scaler.evidence_records (
+  evidence_record_id, evidence_kind, evidence_class, evidence_environment,
+  source_relation, source_record_id, artifact_hash, source_commit_sha,
+  governance_eligible, supersedes_evidence_record_id,
+  recorded_by_actor_id, recorded_at, rationale
+) values (
+  'e2000000-0000-0000-0000-000000000003',
+  'u04_dreaming_readiness', 'observed', 'production',
+  'dreaming_metric_windows', 'd4200000-0000-0000-0000-000000000001',
+  scaler.dreaming_metric_window_evidence_hash('d4200000-0000-0000-0000-000000000001'),
+  repeat('c', 40), true, 'e1000000-0000-0000-0000-000000000003',
+  '00000000-0000-0000-0000-000000000003', '2026-07-26T02:30:00Z',
+  'Acceptance transaction proves observed Dreaming metrics can replace the ineligible synthetic U04 leaf.'
+);
+
 insert into scaler.governance_transitions values (
   'd4300000-0000-0000-0000-000000000001',
   'DreamingStage:candidate_write', 'shadow', 'candidate_write',
   '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000002',
-  'd4300000-0000-0000-0000-000000000101', '2026-06-29T00:11:00Z',
-  '2026-06-29T00:20:00Z', 'Promote only to D1 candidate-write.', 'PASS'
+  'd4300000-0000-0000-0000-000000000101', '2026-07-26T02:31:00Z',
+  '2026-07-26T02:40:00Z', 'Promote only to D1 candidate-write.', 'PASS'
 );
 insert into scaler.approval_votes values
   ('d4310000-0000-0000-0000-000000000001', 'd4300000-0000-0000-0000-000000000001',
    '00000000-0000-0000-0000-000000000001', 'ceo', 'approve', array['ceo'],
-   '2026-06-29T00:15:00Z', 'CEO approval.'),
+   '2026-07-26T02:35:00Z', 'CEO approval.'),
   ('d4310000-0000-0000-0000-000000000002', 'd4300000-0000-0000-0000-000000000001',
    '00000000-0000-0000-0000-000000000002', 'cto', 'approve', array['cto'],
-   '2026-06-29T00:16:00Z', 'CTO approval.'),
+   '2026-07-26T02:36:00Z', 'CTO approval.'),
   ('d4310000-0000-0000-0000-000000000003', 'd4300000-0000-0000-0000-000000000001',
    '00000000-0000-0000-0000-000000000003', 'security_lead', 'approve', array['security'],
-   '2026-06-29T00:17:00Z', 'Security approval.');
+   '2026-07-26T02:37:00Z', 'Security approval.');
 
 insert into scaler.dreaming_stage_transitions values (
   'd4320000-0000-0000-0000-000000000001',
   'd4100000-0000-0000-0000-000000000001',
   'd4200000-0000-0000-0000-000000000001',
   'd4300000-0000-0000-0000-000000000001',
-  'shadow', 'candidate_write', '2026-06-29T00:20:00Z',
+  'shadow', 'candidate_write', '2026-07-26T02:40:00Z',
   'Four observed weeks satisfy D1; official knowledge remains human-only.'
 );
 
 insert into scaler.dreaming_runtime_runs values (
   'd4400000-0000-0000-0000-000000000001',
   'd4100000-0000-0000-0000-000000000001', 'candidate_write', 'production',
-  '2026-06-30T00:00:00Z', '2026-06-30T00:05:00Z',
+  '2026-07-26T02:41:00Z', '2026-07-26T02:46:00Z',
   '00000000-0000-0000-0000-000000000010', 'succeeded', repeat('f', 64)
 );
 insert into scaler.dreaming_proposed_actions values (
   'd4410000-0000-0000-0000-000000000001',
   'd4400000-0000-0000-0000-000000000001', 'normalize_derived_metadata',
   'Candidate:D1', 'derived_candidate', 60, false, false, false, false, false,
-  true, 'REPAIR', true, 0, repeat('0', 64), '2026-06-30T00:04:00Z',
+  true, 'REPAIR', true, 0, repeat('0', 64), '2026-07-26T02:45:00Z',
   'D1 writes only an eligible derived candidate.'
 );
 
@@ -462,7 +509,7 @@ begin
       'd4410000-0000-0000-0000-000000000002',
       'd4400000-0000-0000-0000-000000000001', 'normalize_derived_metadata',
       'Official:unsafe', 'official', 90, false, false, false, false, false,
-      false, 'REPAIR', true, 0, repeat('1', 64), '2026-06-30T00:04:30Z',
+      false, 'REPAIR', true, 0, repeat('1', 64), '2026-07-26T02:45:30Z',
       'This must be rejected.'
     );
   exception when sqlstate '55000' then rejection_count := rejection_count + 1;
@@ -472,7 +519,7 @@ begin
       'd4410000-0000-0000-0000-000000000003',
       'd4400000-0000-0000-0000-000000000001', 'normalize_derived_metadata',
       'Official:mutation', 'derived_candidate', 60, false, false, false, false, false,
-      true, 'REPAIR', true, 1, repeat('2', 64), '2026-06-30T00:04:31Z',
+      true, 'REPAIR', true, 1, repeat('2', 64), '2026-07-26T02:45:31Z',
       'Official mutation count must stay zero.'
     );
   exception when check_violation then rejection_count := rejection_count + 1;
@@ -521,7 +568,8 @@ declare
     'u02_closure_evidence', 'recovery_objective_versions', 'recovery_drill_runs',
     'recovery_closure_evidence', 'dreaming_policy_versions', 'dreaming_runtime_runs',
     'dreaming_proposed_actions', 'dreaming_human_reviews',
-    'dreaming_rollback_attempts', 'dreaming_metric_windows', 'dreaming_stage_transitions'
+    'dreaming_rollback_attempts', 'dreaming_metric_windows', 'dreaming_stage_transitions',
+    'evidence_records'
   ];
   missing_rls integer;
   public_table_access integer;
@@ -558,6 +606,9 @@ begin
       'current_dreaming_stage', 'validate_dreaming_runtime_run',
       'validate_dreaming_proposed_action', 'validate_dreaming_human_review',
       'validate_dreaming_metric_window', 'validate_dreaming_stage_transition'
+      , 'validate_evidence_record', 'current_governance_evidence_exists',
+      'require_unknown_slot_governance_evidence',
+      'require_dreaming_stage_governance_evidence'
     ])
     and has_function_privilege('public', procedure.oid, 'EXECUTE');
   select count(*) into missing_fk_indexes
@@ -594,6 +645,13 @@ begin
     raise exception 'runtime security audit failed: rls=% public_tables=% public_definers=% fk_indexes=% append_only=%',
       missing_rls, public_table_access, public_definer_execution,
       missing_fk_indexes, missing_append_only;
+  end if;
+  if (select count(*) from scaler.evidence_records) <> 6
+     or (select count(*) from scaler.evidence_records
+         where evidence_class = 'synthetic_acceptance' and not governance_eligible) <> 3
+     or (select count(*) from scaler.current_evidence_records
+         where evidence_class = 'observed' and governance_eligible) <> 3 then
+    raise exception 'synthetic-to-observed evidence replacement lineage is not exact';
   end if;
 end;
 $$;
