@@ -69,6 +69,10 @@ Every production restore has a fresh request. Scaler never tries to replace its 
 6. Create a `production_restore_cutover_authorizations` row. It binds the staged execution, target project, cutover method, and a maximum 15-minute window.
 7. An authorized human executes the actual restore through the Supabase control plane or a PostgreSQL cluster replacement workflow. Scaler database code cannot perform this external operation.
 8. In one transaction, record the external operation in `production_restore_cutover_executions` and attach a post-operation environment attestation approved by the CEO, CTO, and security lead. The restored package, ledger, and manifest hashes must equal the approved request.
+
+Every approval, restore request, stage attestation, cutover authorization, and cutover completion is additionally bound to the authenticated Supabase user through `actor_auth_bindings`. The ledger rejects a caller-supplied actor UUID when it differs from the JWT subject. Production creates no inferred or synthetic identity bindings: the security lead must verify each real `auth.users.id` and a database owner must provision the append-only binding before that person can approve. The only fixture bypass requires both the isolated database name `scaler_acceptance` and the PostgreSQL database-owner role; it cannot activate in the Supabase production database.
+
+Environment attestations are append-only. Once the CEO, CTO, and security lead approve the attestation UUID and it is recorded, its provider, receipt reference, receipt hash, source record, artifact hash, environment, timestamps, and rationale cannot be updated or deleted.
 9. Request staging and cutover authorization are each consumed once. Expiry, hash drift, missing U02/U03 closure, missing attestation, missing approval, or reuse blocks the workflow.
 
 ## Dreaming D1

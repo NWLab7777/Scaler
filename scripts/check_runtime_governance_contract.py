@@ -16,6 +16,7 @@ MIGRATIONS = (
 EVIDENCE_MIGRATION = ROOT / "supabase/migrations/20260726020444_evidence_provenance_replacement.sql"
 ATTESTATION_MIGRATION = ROOT / "supabase/migrations/20260726042552_observed_environment_attestation.sql"
 CUTOVER_MIGRATION = ROOT / "supabase/migrations/20260726042604_production_restore_cutover.sql"
+AUTH_IDENTITY_MIGRATION = ROOT / "supabase/migrations/20260726043000_authenticated_approval_identities.sql"
 ACCEPTANCE = ROOT / "tests/runtime_governance_acceptance.sql"
 PRODUCTION_BOOTSTRAP = ROOT / "supabase/seed_production_bootstrap.sql"
 EVIDENCE_SEED = ROOT / "supabase/seed_runtime_governance_evidence.sql"
@@ -34,6 +35,7 @@ def main() -> int:
         EVIDENCE_MIGRATION,
         ATTESTATION_MIGRATION,
         CUTOVER_MIGRATION,
+        AUTH_IDENTITY_MIGRATION,
         ACCEPTANCE,
         PRODUCTION_BOOTSTRAP,
         EVIDENCE_SEED,
@@ -41,7 +43,14 @@ def main() -> int:
         RUNNER,
     )
     files = {path: path.read_text(encoding="utf-8") for path in paths}
-    for source in (*MIGRATIONS, EVIDENCE_MIGRATION, ATTESTATION_MIGRATION, CUTOVER_MIGRATION, ACCEPTANCE):
+    for source in (
+        *MIGRATIONS,
+        EVIDENCE_MIGRATION,
+        ATTESTATION_MIGRATION,
+        CUTOVER_MIGRATION,
+        AUTH_IDENTITY_MIGRATION,
+        ACCEPTANCE,
+    ):
         if files[source].count("$$") % 2:
             raise AssertionError(f"{source.relative_to(ROOT)} has unbalanced dollar quotes")
 
@@ -143,6 +152,23 @@ def main() -> int:
         require(files[CUTOVER_MIGRATION], token, CUTOVER_MIGRATION)
 
     for token in (
+        "create table scaler.actor_auth_bindings",
+        "references auth.users (id) on delete restrict",
+        "create function scaler.current_request_auth_subject",
+        "create function scaler.require_request_actor_binding",
+        "approval actor does not match the authenticated Supabase user",
+        "approval_votes_authenticated_actor_validate",
+        "production_restore_request_approvals_authenticated_actor_validate",
+        "evidence_environment_attestations_authenticated_actor_validate",
+        "production_restore_cutover_authorizations_authenticated_actor_validate",
+        "production_restore_cutover_executions_authenticated_actor_validate",
+        "current_database() = 'scaler_acceptance'",
+        "pg_has_role(session_user, 'pg_database_owner', 'member')",
+        "revoke all on scaler.actor_auth_bindings from public",
+    ):
+        require(files[AUTH_IDENTITY_MIGRATION], token, AUTH_IDENTITY_MIGRATION)
+
+    for token in (
         "one representative approval incorrectly satisfied a restore request",
         "one-time restore staging approval was reusable",
         "expired production restore request was executable",
@@ -154,6 +180,8 @@ def main() -> int:
         "unattested observed evidence became governance eligible",
         "cutover target project was not bound to the approved restore request",
         "external environment attestation or production cutover ledger is not exact",
+        "approved external attestation content was mutable",
+        "caller-supplied approval actor bypassed Supabase Auth binding",
         "externally_attested_cutovers",
         "'PASS' as runtime_governance",
         "rollback;",

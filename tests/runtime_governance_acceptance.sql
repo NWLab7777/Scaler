@@ -809,7 +809,90 @@ $$;
 
 do $$
 declare
+  attestation_id uuid;
+begin
+  select environment_attestation_id into strict attestation_id
+  from scaler.evidence_environment_attestations
+  order by environment_attestation_id
+  limit 1;
+  begin
+    update scaler.evidence_environment_attestations
+    set external_provider = 'post-approval-substitution'
+    where environment_attestation_id = attestation_id;
+    raise exception 'approved external attestation content was mutable';
+  exception when sqlstate '55000' then null;
+  end;
+end;
+$$;
+
+insert into scaler.actor_auth_bindings values
+  ('e5000000-0000-0000-0000-000000000001',
+   '00000000-0000-0000-0000-000000000001',
+   'e5000000-0000-0000-0000-000000000101', 'supabase_auth',
+   '2026-01-01T00:00:00Z', '2027-01-01T00:00:00Z',
+   '00000000-0000-0000-0000-000000000003', repeat('1', 64),
+   'Acceptance-only CEO authentication binding; rolled back.'),
+  ('e5000000-0000-0000-0000-000000000002',
+   '00000000-0000-0000-0000-000000000002',
+   'e5000000-0000-0000-0000-000000000102', 'supabase_auth',
+   '2026-01-01T00:00:00Z', '2027-01-01T00:00:00Z',
+   '00000000-0000-0000-0000-000000000003', repeat('2', 64),
+   'Acceptance-only CTO authentication binding; rolled back.'),
+  ('e5000000-0000-0000-0000-000000000003',
+   '00000000-0000-0000-0000-000000000003',
+   'e5000000-0000-0000-0000-000000000103', 'supabase_auth',
+   '2026-01-01T00:00:00Z', '2027-01-01T00:00:00Z',
+   '00000000-0000-0000-0000-000000000003', repeat('3', 64),
+   'Acceptance-only security authentication binding; rolled back.');
+
+insert into scaler.governance_transitions values (
+  'e5000000-0000-0000-0000-000000000201',
+  'AuthenticatedActorBinding:adversarial', 'candidate', 'proposed',
+  '00000000-0000-0000-0000-000000000001',
+  '00000000-0000-0000-0000-000000000001',
+  'e5000000-0000-0000-0000-000000000301',
+  '2026-07-26T03:00:00Z', null,
+  'Acceptance-only authentication identity mismatch probe.', 'HOLD'
+);
+
+select set_config('scaler.acceptance_actor_binding_mode', 'enforce', true);
+select set_config(
+  'request.jwt.claims',
+  '{"role":"authenticated","sub":"e5000000-0000-0000-0000-000000000101"}',
+  true
+);
+
+do $$
+begin
+  begin
+    insert into scaler.approval_votes values (
+      'e5000000-0000-0000-0000-000000000401',
+      'e5000000-0000-0000-0000-000000000201',
+      '00000000-0000-0000-0000-000000000002', 'cto', 'approve',
+      array['authenticated_actor_binding'], '2026-07-26T03:01:00Z',
+      'Caller is authenticated as CEO but attempts to write a CTO vote.'
+    );
+    raise exception 'caller-supplied approval actor bypassed Supabase Auth binding';
+  exception when insufficient_privilege then null;
+  end;
+end;
+$$;
+
+insert into scaler.approval_votes values (
+  'e5000000-0000-0000-0000-000000000402',
+  'e5000000-0000-0000-0000-000000000201',
+  '00000000-0000-0000-0000-000000000001', 'ceo', 'approve',
+  array['authenticated_actor_binding'], '2026-07-26T03:02:00Z',
+  'Authenticated CEO writes only the matching CEO vote.'
+);
+
+select set_config('request.jwt.claims', '', true);
+select set_config('scaler.acceptance_actor_binding_mode', 'fixture', true);
+
+do $$
+declare
   runtime_tables text[] := array[
+    'actor_auth_bindings',
     'production_restore_requests', 'production_restore_request_approvals',
     'production_restore_executions', 'production_restore_cutover_authorizations',
     'production_restore_cutover_executions',
@@ -862,7 +945,9 @@ begin
       , 'validate_evidence_record', 'validate_evidence_environment_attestation',
       'require_evidence_environment_attestation', 'current_governance_evidence_exists',
       'require_unknown_slot_governance_evidence',
-      'require_dreaming_stage_governance_evidence'
+      'require_dreaming_stage_governance_evidence',
+      'validate_actor_auth_binding', 'current_request_auth_subject',
+      'require_request_actor_binding', 'validate_authenticated_actor_write'
     ])
     and has_function_privilege('public', procedure.oid, 'EXECUTE');
   select count(*) into missing_fk_indexes

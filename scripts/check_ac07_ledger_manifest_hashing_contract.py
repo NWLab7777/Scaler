@@ -12,7 +12,7 @@ MIGRATION = ROOT / "supabase/migrations/202607250037_ac07_ledger_manifest_hashin
 SEED = ROOT / "supabase/seed_ac07_ledger_manifest_hashing.sql"
 ACCEPTANCE = ROOT / "tests/ac07_ledger_manifest_hashing_acceptance.sql"
 RUNNER = ROOT / "scripts/test_ac07_ledger_manifest_hashing.sh"
-EXPECTED_SCOPE_HASH = "703f39d2a75b816a02430ab1d8c990f9e4b9d695fe515c98e3962c8e618eede1"
+EXPECTED_SCOPE_HASH = "41b028730cf70f3a1e484856de22773338806d1057545cb237f70fef8a46215b"
 
 PROJECTION_TABLES = {
     "ac05_grounded_projection_atoms",
@@ -116,6 +116,7 @@ def main() -> int:
 
     core_authoritative = {
         "actors",
+        "actor_auth_bindings",
         "governance_transitions",
         "approval_votes",
         "sources",
