@@ -47,7 +47,15 @@ begin
     );
   exception when sqlstate '55000' then rejection_count := rejection_count + 1;
   end;
-  if rejection_count <> 2 or to_regnamespace('scaler_legacy_restore_probe') is not null then
+  begin
+    perform scaler.execute_production_restore_request(
+      'd1000000-0000-0000-0000-000000000001',
+      scaler.canonical_export_package(),
+      '00000000-0000-0000-0000-000000000002'
+    );
+  exception when sqlstate '55000' then rejection_count := rejection_count + 1;
+  end;
+  if rejection_count <> 3 or to_regnamespace('scaler_legacy_restore_probe') is not null then
     raise exception 'restore approval actor or legacy path boundary failed';
   end if;
 end;
@@ -145,10 +153,70 @@ insert into scaler.u02_closure_evidence values (
   '00000000-0000-0000-0000-000000000002'
 );
 
+insert into scaler.governance_transitions values (
+  'd2450000-0000-0000-0000-000000000001',
+  'EvidenceEnvironmentAttestation:e2100000-0000-0000-0000-000000000001',
+  'proposed', 'approved',
+  '00000000-0000-0000-0000-000000000003',
+  '00000000-0000-0000-0000-000000000003',
+  'd2450000-0000-0000-0000-000000000101',
+  '2026-07-26T01:40:00Z', '2026-07-26T01:50:00Z',
+  'Approve the exact external U02 environment attestation.', 'PASS'
+);
+insert into scaler.approval_votes values
+  ('d2460000-0000-0000-0000-000000000001', 'd2450000-0000-0000-0000-000000000001',
+   '00000000-0000-0000-0000-000000000001', 'ceo', 'approve', array['ceo'],
+   '2026-07-26T01:45:00Z', 'CEO approves the external environment attestation.'),
+  ('d2460000-0000-0000-0000-000000000002', 'd2450000-0000-0000-0000-000000000001',
+   '00000000-0000-0000-0000-000000000002', 'cto', 'approve', array['cto'],
+   '2026-07-26T01:46:00Z', 'CTO approves the external environment attestation.'),
+  ('d2460000-0000-0000-0000-000000000003', 'd2450000-0000-0000-0000-000000000001',
+   '00000000-0000-0000-0000-000000000003', 'security_lead', 'approve', array['security'],
+   '2026-07-26T01:47:00Z', 'Security owns the external environment attestation.');
+
+insert into scaler.evidence_environment_attestations
+select
+  'e2100000-0000-0000-0000-000000000001',
+  'u02_backup_readiness', 'supabase_project',
+  'u02_closure_evidence', evidence.u02_closure_evidence_id, evidence.evidence_hash,
+  'supabase', 'supabase://hdqqfodlmiratsgohaft/backups/u02-acceptance-probe', repeat('1', 64),
+  evidence.evaluated_at, 'd2450000-0000-0000-0000-000000000001',
+  '00000000-0000-0000-0000-000000000003', '2026-07-26T01:51:00Z',
+  'Acceptance-only simulation of a separately approved external provider attestation.'
+from scaler.u02_closure_evidence evidence
+where evidence.u02_closure_evidence_id = 'd2400000-0000-0000-0000-000000000001';
+
+do $$
+declare unattested_blocked boolean := false;
+begin
+  begin
+    insert into scaler.evidence_records (
+      evidence_record_id, evidence_kind, evidence_class, evidence_environment,
+      source_relation, source_record_id, artifact_hash, source_commit_sha,
+      governance_eligible, supersedes_evidence_record_id,
+      recorded_by_actor_id, recorded_at, rationale
+    )
+    select
+      'e2000000-0000-0000-0000-000000000010',
+      'u02_backup_readiness', 'observed', 'supabase_project',
+      'u02_closure_evidence', evidence.u02_closure_evidence_id, evidence.evidence_hash,
+      repeat('9', 40), true, 'e1000000-0000-0000-0000-000000000001',
+      '00000000-0000-0000-0000-000000000001', '2026-07-26T02:00:00Z',
+      'Governance-eligible evidence without an attestation must be rejected.'
+    from scaler.u02_closure_evidence evidence
+    where evidence.u02_closure_evidence_id = 'd2400000-0000-0000-0000-000000000001';
+  exception when sqlstate '42501' then unattested_blocked := true;
+  end;
+  if not unattested_blocked then
+    raise exception 'unattested observed evidence became governance eligible';
+  end if;
+end;
+$$;
+
 insert into scaler.evidence_records (
   evidence_record_id, evidence_kind, evidence_class, evidence_environment,
   source_relation, source_record_id, artifact_hash, source_commit_sha,
-  governance_eligible, supersedes_evidence_record_id,
+  governance_eligible, supersedes_evidence_record_id, environment_attestation_id,
   recorded_by_actor_id, recorded_at, rationale
 )
 select
@@ -156,6 +224,7 @@ select
   'u02_backup_readiness', 'observed', 'supabase_project',
   'u02_closure_evidence', evidence.u02_closure_evidence_id, evidence.evidence_hash,
   repeat('a', 40), true, 'e1000000-0000-0000-0000-000000000001',
+  'e2100000-0000-0000-0000-000000000001',
   '00000000-0000-0000-0000-000000000001', '2026-07-26T02:01:00Z',
   'Acceptance transaction proves an observed record can replace the ineligible synthetic U02 leaf.'
 from scaler.u02_closure_evidence evidence
@@ -242,10 +311,43 @@ insert into scaler.recovery_closure_evidence values (
   '00000000-0000-0000-0000-000000000001'
 );
 
+insert into scaler.governance_transitions values (
+  'd3350000-0000-0000-0000-000000000001',
+  'EvidenceEnvironmentAttestation:e2100000-0000-0000-0000-000000000002',
+  'proposed', 'approved',
+  '00000000-0000-0000-0000-000000000003',
+  '00000000-0000-0000-0000-000000000003',
+  'd3350000-0000-0000-0000-000000000101',
+  '2026-07-26T02:20:05Z', '2026-07-26T02:20:20Z',
+  'Approve the exact external U03 recovery attestation.', 'PASS'
+);
+insert into scaler.approval_votes values
+  ('d3360000-0000-0000-0000-000000000001', 'd3350000-0000-0000-0000-000000000001',
+   '00000000-0000-0000-0000-000000000001', 'ceo', 'approve', array['ceo'],
+   '2026-07-26T02:20:10Z', 'CEO approves the recovery environment attestation.'),
+  ('d3360000-0000-0000-0000-000000000002', 'd3350000-0000-0000-0000-000000000001',
+   '00000000-0000-0000-0000-000000000002', 'cto', 'approve', array['cto'],
+   '2026-07-26T02:20:12Z', 'CTO approves the recovery environment attestation.'),
+  ('d3360000-0000-0000-0000-000000000003', 'd3350000-0000-0000-0000-000000000001',
+   '00000000-0000-0000-0000-000000000003', 'security_lead', 'approve', array['security'],
+   '2026-07-26T02:20:14Z', 'Security owns the recovery environment attestation.');
+
+insert into scaler.evidence_environment_attestations
+select
+  'e2100000-0000-0000-0000-000000000002',
+  'u03_recovery_readiness', 'isolated_recovery',
+  'recovery_closure_evidence', evidence.recovery_closure_evidence_id, evidence.evidence_hash,
+  'independent-recovery-runner', 'external://recovery/u03-acceptance-probe', repeat('2', 64),
+  evidence.evaluated_at, 'd3350000-0000-0000-0000-000000000001',
+  '00000000-0000-0000-0000-000000000003', '2026-07-26T02:20:30Z',
+  'Acceptance-only simulation of a separately approved recovery-runner attestation.'
+from scaler.recovery_closure_evidence evidence
+where evidence.recovery_closure_evidence_id = 'd3300000-0000-0000-0000-000000000001';
+
 insert into scaler.evidence_records (
   evidence_record_id, evidence_kind, evidence_class, evidence_environment,
   source_relation, source_record_id, artifact_hash, source_commit_sha,
-  governance_eligible, supersedes_evidence_record_id,
+  governance_eligible, supersedes_evidence_record_id, environment_attestation_id,
   recorded_by_actor_id, recorded_at, rationale
 )
 select
@@ -253,6 +355,7 @@ select
   'u03_recovery_readiness', 'observed', 'isolated_recovery',
   'recovery_closure_evidence', evidence.recovery_closure_evidence_id, evidence.evidence_hash,
   repeat('b', 40), true, 'e1000000-0000-0000-0000-000000000002',
+  'e2100000-0000-0000-0000-000000000002',
   '00000000-0000-0000-0000-000000000002', '2026-07-26T02:21:00Z',
   'Acceptance transaction proves observed recovery evidence can replace the ineligible synthetic U03 leaf.'
 from scaler.recovery_closure_evidence evidence
@@ -299,7 +402,7 @@ $$;
 do $$
 declare
   approved_package text;
-  execution_id uuid;
+  stage_execution_id uuid;
   reuse_blocked boolean := false;
   expiry_blocked boolean := false;
   request_time timestamptz := clock_timestamp();
@@ -323,23 +426,113 @@ begin
      '00000000-0000-0000-0000-000000000001', request_time, 'CEO approval.'),
     ('d3510000-0000-0000-0000-000000000002', 'd3500000-0000-0000-0000-000000000001',
      '00000000-0000-0000-0000-000000000002', request_time, 'CTO approval.');
-  execution_id := scaler.execute_production_restore_request(
+  stage_execution_id := scaler.stage_production_restore_request(
     'd3500000-0000-0000-0000-000000000001', approved_package,
     '00000000-0000-0000-0000-000000000002'
   );
-  if execution_id is null or to_regnamespace('scaler_restore_runtime_governance') is null then
-    raise exception 'approved one-time production restore did not create the isolated target';
+  if stage_execution_id is null or to_regnamespace('scaler_restore_runtime_governance') is null then
+    raise exception 'approved one-time restore staging did not create the isolated target';
   end if;
   begin
-    perform scaler.execute_production_restore_request(
+    perform scaler.stage_production_restore_request(
       'd3500000-0000-0000-0000-000000000001', approved_package,
       '00000000-0000-0000-0000-000000000002'
     );
   exception when sqlstate '55000' then reuse_blocked := true;
   end;
   if not reuse_blocked then
-    raise exception 'one-time restore approval was reusable';
+    raise exception 'one-time restore staging approval was reusable';
   end if;
+
+  insert into scaler.governance_transitions values (
+    'd3520000-0000-0000-0000-000000000001',
+    'EvidenceEnvironmentAttestation:e2200000-0000-0000-0000-000000000001',
+    'proposed', 'approved',
+    '00000000-0000-0000-0000-000000000003',
+    '00000000-0000-0000-0000-000000000003',
+    'd3520000-0000-0000-0000-000000000101',
+    request_time + interval '1 minute', request_time + interval '4 minutes',
+    'Approve external staging verification before production cutover.', 'PASS'
+  );
+  insert into scaler.approval_votes values
+    ('d3530000-0000-0000-0000-000000000001', 'd3520000-0000-0000-0000-000000000001',
+     '00000000-0000-0000-0000-000000000001', 'ceo', 'approve', array['ceo'],
+     request_time + interval '2 minutes', 'CEO approves the staged package attestation.'),
+    ('d3530000-0000-0000-0000-000000000002', 'd3520000-0000-0000-0000-000000000001',
+     '00000000-0000-0000-0000-000000000002', 'cto', 'approve', array['cto'],
+     request_time + interval '3 minutes', 'CTO approves the staged package attestation.'),
+    ('d3530000-0000-0000-0000-000000000003', 'd3520000-0000-0000-0000-000000000001',
+     '00000000-0000-0000-0000-000000000003', 'security_lead', 'approve', array['security'],
+     request_time + interval '3 minutes 30 seconds', 'Security owns the staged package attestation.');
+  insert into scaler.evidence_environment_attestations
+  select
+    'e2200000-0000-0000-0000-000000000001',
+    'production_restore_execution', 'production',
+    'production_restore_executions', staged.restore_execution_id,
+    staged.canonical_package_hash,
+    'supabase', 'supabase://hdqqfodlmiratsgohaft/restore-staging/acceptance-probe', repeat('4', 64),
+    staged.executed_at, 'd3520000-0000-0000-0000-000000000001',
+    '00000000-0000-0000-0000-000000000003',
+    request_time + interval '4 minutes 30 seconds',
+    'Acceptance-only simulation of independent staged package verification.'
+  from scaler.production_restore_executions staged
+  where staged.restore_execution_id = stage_execution_id;
+
+  insert into scaler.production_restore_cutover_authorizations values (
+    'd3540000-0000-0000-0000-000000000001', stage_execution_id,
+    'hdqqfodlmiratsgohaft', 'production', 'supabase_platform_restore',
+    'e2200000-0000-0000-0000-000000000001',
+    '00000000-0000-0000-0000-000000000002',
+    request_time + interval '5 minutes', request_time + interval '20 minutes',
+    'Authorize one externally executed production cutover after isolated staging.'
+  );
+
+  insert into scaler.production_restore_cutover_executions values (
+    'd3550000-0000-0000-0000-000000000001',
+    'd3540000-0000-0000-0000-000000000001',
+    'supabase://operations/acceptance-cutover-1',
+    '00000000-0000-0000-0000-000000000002',
+    request_time + interval '6 minutes', request_time + interval '7 minutes',
+    scaler.canonical_export_sha256(approved_package),
+    approved_package::jsonb -> 'manifest' ->> 'ledger_hash',
+    approved_package::jsonb ->> 'manifest_hash',
+    'e2200000-0000-0000-0000-000000000002', 'PASS'
+  );
+
+  insert into scaler.governance_transitions values (
+    'd3560000-0000-0000-0000-000000000001',
+    'EvidenceEnvironmentAttestation:e2200000-0000-0000-0000-000000000002',
+    'proposed', 'approved',
+    '00000000-0000-0000-0000-000000000003',
+    '00000000-0000-0000-0000-000000000003',
+    'd3560000-0000-0000-0000-000000000101',
+    request_time + interval '7 minutes 10 seconds', request_time + interval '8 minutes',
+    'Approve the exact post-cutover external verification.', 'PASS'
+  );
+  insert into scaler.approval_votes values
+    ('d3570000-0000-0000-0000-000000000001', 'd3560000-0000-0000-0000-000000000001',
+     '00000000-0000-0000-0000-000000000001', 'ceo', 'approve', array['ceo'],
+     request_time + interval '7 minutes 20 seconds', 'CEO approves the cutover verification.'),
+    ('d3570000-0000-0000-0000-000000000002', 'd3560000-0000-0000-0000-000000000001',
+     '00000000-0000-0000-0000-000000000002', 'cto', 'approve', array['cto'],
+     request_time + interval '7 minutes 30 seconds', 'CTO approves the cutover verification.'),
+    ('d3570000-0000-0000-0000-000000000003', 'd3560000-0000-0000-0000-000000000001',
+     '00000000-0000-0000-0000-000000000003', 'security_lead', 'approve', array['security'],
+     request_time + interval '7 minutes 40 seconds', 'Security owns the cutover verification.');
+  insert into scaler.evidence_environment_attestations values (
+    'e2200000-0000-0000-0000-000000000002',
+    'production_restore_execution', 'production',
+    'production_restore_cutover_executions',
+    'd3550000-0000-0000-0000-000000000001',
+    scaler.canonical_export_sha256(approved_package),
+    'supabase', 'supabase://hdqqfodlmiratsgohaft/restore-cutover/acceptance-probe', repeat('5', 64),
+    request_time + interval '7 minutes',
+    'd3560000-0000-0000-0000-000000000001',
+    '00000000-0000-0000-0000-000000000003',
+    request_time + interval '8 minutes 10 seconds',
+    'Acceptance-only simulation of independent post-cutover verification.'
+  );
+
   insert into scaler.production_restore_requests (
     restore_request_id, canonical_package_hash, ledger_hash, manifest_hash,
     target_schema, target_environment, requested_by_actor_id, requested_at, expires_at, rationale
@@ -359,7 +552,7 @@ begin
     ('d3510000-0000-0000-0000-000000000004', 'd3500000-0000-0000-0000-000000000002',
      '00000000-0000-0000-0000-000000000002', request_time - interval '44 minutes', 'CTO approval.');
   begin
-    perform scaler.execute_production_restore_request(
+    perform scaler.stage_production_restore_request(
       'd3500000-0000-0000-0000-000000000002', approved_package,
       '00000000-0000-0000-0000-000000000002'
     );
@@ -370,6 +563,9 @@ begin
   end if;
 end;
 $$;
+
+set constraints production_restore_cutover_verification_attestation_fk,
+  production_restore_cutover_executions_validate immediate;
 
 insert into scaler.governance_transitions values (
   'd4000000-0000-0000-0000-000000000001',
@@ -442,10 +638,42 @@ insert into scaler.dreaming_metric_windows values (
   '2026-06-29T00:10:00Z', '00000000-0000-0000-0000-000000000002'
 );
 
+insert into scaler.governance_transitions values (
+  'd4250000-0000-0000-0000-000000000001',
+  'EvidenceEnvironmentAttestation:e2100000-0000-0000-0000-000000000003',
+  'proposed', 'approved',
+  '00000000-0000-0000-0000-000000000003',
+  '00000000-0000-0000-0000-000000000003',
+  'd4250000-0000-0000-0000-000000000101',
+  '2026-07-26T02:20:00Z', '2026-07-26T02:29:00Z',
+  'Approve the exact external U04 production attestation.', 'PASS'
+);
+insert into scaler.approval_votes values
+  ('d4260000-0000-0000-0000-000000000001', 'd4250000-0000-0000-0000-000000000001',
+   '00000000-0000-0000-0000-000000000001', 'ceo', 'approve', array['ceo'],
+   '2026-07-26T02:25:00Z', 'CEO approves the production Dreaming attestation.'),
+  ('d4260000-0000-0000-0000-000000000002', 'd4250000-0000-0000-0000-000000000001',
+   '00000000-0000-0000-0000-000000000002', 'cto', 'approve', array['cto'],
+   '2026-07-26T02:26:00Z', 'CTO approves the production Dreaming attestation.'),
+  ('d4260000-0000-0000-0000-000000000003', 'd4250000-0000-0000-0000-000000000001',
+   '00000000-0000-0000-0000-000000000003', 'security_lead', 'approve', array['security'],
+   '2026-07-26T02:27:00Z', 'Security owns the production Dreaming attestation.');
+
+insert into scaler.evidence_environment_attestations values (
+  'e2100000-0000-0000-0000-000000000003',
+  'u04_dreaming_readiness', 'production',
+  'dreaming_metric_windows', 'd4200000-0000-0000-0000-000000000001',
+  scaler.dreaming_metric_window_evidence_hash('d4200000-0000-0000-0000-000000000001'),
+  'production-observer', 'external://dreaming/u04-acceptance-probe', repeat('3', 64),
+  '2026-06-29T00:10:00Z', 'd4250000-0000-0000-0000-000000000001',
+  '00000000-0000-0000-0000-000000000003', '2026-07-26T02:29:30Z',
+  'Acceptance-only simulation of a separately approved production observer attestation.'
+);
+
 insert into scaler.evidence_records (
   evidence_record_id, evidence_kind, evidence_class, evidence_environment,
   source_relation, source_record_id, artifact_hash, source_commit_sha,
-  governance_eligible, supersedes_evidence_record_id,
+  governance_eligible, supersedes_evidence_record_id, environment_attestation_id,
   recorded_by_actor_id, recorded_at, rationale
 ) values (
   'e2000000-0000-0000-0000-000000000003',
@@ -453,6 +681,7 @@ insert into scaler.evidence_records (
   'dreaming_metric_windows', 'd4200000-0000-0000-0000-000000000001',
   scaler.dreaming_metric_window_evidence_hash('d4200000-0000-0000-0000-000000000001'),
   repeat('c', 40), true, 'e1000000-0000-0000-0000-000000000003',
+  'e2100000-0000-0000-0000-000000000003',
   '00000000-0000-0000-0000-000000000003', '2026-07-26T02:30:00Z',
   'Acceptance transaction proves observed Dreaming metrics can replace the ineligible synthetic U04 leaf.'
 );
@@ -563,13 +792,15 @@ do $$
 declare
   runtime_tables text[] := array[
     'production_restore_requests', 'production_restore_request_approvals',
-    'production_restore_executions', 'retention_policy_versions', 'retention_rules',
+    'production_restore_executions', 'production_restore_cutover_authorizations',
+    'production_restore_cutover_executions',
+    'retention_policy_versions', 'retention_rules',
     'legal_holds', 'storage_backup_policy_versions', 'storage_backup_runs',
     'u02_closure_evidence', 'recovery_objective_versions', 'recovery_drill_runs',
     'recovery_closure_evidence', 'dreaming_policy_versions', 'dreaming_runtime_runs',
     'dreaming_proposed_actions', 'dreaming_human_reviews',
     'dreaming_rollback_attempts', 'dreaming_metric_windows', 'dreaming_stage_transitions',
-    'evidence_records'
+    'evidence_records', 'evidence_environment_attestations'
   ];
   missing_rls integer;
   public_table_access integer;
@@ -597,7 +828,10 @@ begin
     and procedure.proname = any(array[
       'governed_transition_approved', 'validate_production_restore_unknown_slot_decision',
       'validate_production_restore_request', 'validate_production_restore_request_approval',
-      'production_restore_request_approved', 'execute_production_restore_request',
+      'production_restore_request_approved', 'stage_production_restore_request',
+      'execute_production_restore_request',
+      'validate_production_restore_cutover_authorization',
+      'validate_production_restore_cutover_execution',
       'validate_retention_policy_version', 'validate_storage_backup_policy_version',
       'validate_legal_hold', 'u02_closure_evidence_hash', 'validate_u02_closure_evidence',
       'validate_recovery_objective_version', 'validate_recovery_drill_run',
@@ -606,7 +840,8 @@ begin
       'current_dreaming_stage', 'validate_dreaming_runtime_run',
       'validate_dreaming_proposed_action', 'validate_dreaming_human_review',
       'validate_dreaming_metric_window', 'validate_dreaming_stage_transition'
-      , 'validate_evidence_record', 'current_governance_evidence_exists',
+      , 'validate_evidence_record', 'validate_evidence_environment_attestation',
+      'require_evidence_environment_attestation', 'current_governance_evidence_exists',
       'require_unknown_slot_governance_evidence',
       'require_dreaming_stage_governance_evidence'
     ])
@@ -653,6 +888,11 @@ begin
          where evidence_class = 'observed' and governance_eligible) <> 3 then
     raise exception 'synthetic-to-observed evidence replacement lineage is not exact';
   end if;
+  if (select count(*) from scaler.evidence_environment_attestations) <> 5
+     or (select count(*) from scaler.production_restore_cutover_authorizations) <> 1
+     or (select count(*) from scaler.production_restore_cutover_executions) <> 1 then
+    raise exception 'external environment attestation or production cutover ledger is not exact';
+  end if;
 end;
 $$;
 
@@ -661,6 +901,7 @@ select 'PASS' as runtime_governance,
   scaler.current_dreaming_stage() as dreaming_fail_closed_stage,
   2 as isolated_recovery_drills,
   4 as observed_shadow_weeks,
-  0 as official_knowledge_mutations;
+  0 as official_knowledge_mutations,
+  1 as externally_attested_cutovers;
 
 rollback;

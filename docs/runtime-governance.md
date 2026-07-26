@@ -9,6 +9,7 @@ This runbook separates implemented controls from production evidence. The accept
 - `synthetic_acceptance` records are permanently `governance_eligible=false`;
 - an observed record resolves to a typed source row and a matching artifact hash;
 - observed evidence can replace the current earlier leaf only through `supersedes_evidence_record_id`;
+- governance-eligible observed evidence must reference an exact external environment attestation with a provider locator and receipt hash, owned by security and approved by the CEO, CTO, and security lead;
 - U02/U03 closure and Dreaming D1 require a current observed, governance-eligible record created no later than the transition's effective time;
 - `current_evidence_records` shows the active leaf while preserving every replaced virtual or observed record.
 
@@ -18,7 +19,7 @@ Production initialization uses `seed_production_bootstrap.sql` first. `supabase/
 
 ## Deployment boundary
 
-The four `20260726` migrations are reviewed artifacts on `ai-development`. Applying them to the linked Supabase project, creating or restoring projects, enabling paid PITR, configuring external Storage backup, and starting production Dreaming remain explicit operator actions.
+The runtime-governance migrations are reviewed artifacts on `ai-development`. Applying them to the linked Supabase project, creating or restoring projects, enabling paid PITR, configuring external Storage backup, and starting production Dreaming remain explicit operator actions.
 
 Before deployment:
 
@@ -58,13 +59,17 @@ U03 closes only when the latest two consecutive drills both succeed, fall within
 
 ## Production restore
 
-Every production restore has a fresh request. The legacy two-argument restore function is permanently disabled.
+Every production restore has a fresh request. Scaler never tries to replace its own live schema from inside the database. The legacy self-restore entry points are permanently disabled.
 
 1. Generate the canonical export package and capture its package, ledger, and manifest hashes.
-2. Create one `production_restore_requests` row for one target schema. The approval window is at most 30 minutes.
+2. Create one `production_restore_requests` row for one isolated staging schema. The approval window is at most 30 minutes.
 3. CEO and CTO each approve that exact request. A security approval cannot substitute for either representative.
-4. A human CEO or CTO calls `execute_production_restore_request` with the exact approved package. Execution time comes only from the database clock.
-5. The request is consumed once. Expiry, hash drift, missing U02/U03 closure, missing approval, or reuse blocks execution.
+4. A human CEO or CTO calls `stage_production_restore_request` with the exact approved package. This only validates and materializes an immutable isolated snapshot; it does not restore production.
+5. Security records the external staging attestation. The CEO, CTO, and security lead approve that exact attestation.
+6. Create a `production_restore_cutover_authorizations` row. It binds the staged execution, target project, cutover method, and a maximum 15-minute window.
+7. An authorized human executes the actual restore through the Supabase control plane or a PostgreSQL cluster replacement workflow. Scaler database code cannot perform this external operation.
+8. In one transaction, record the external operation in `production_restore_cutover_executions` and attach a post-operation environment attestation approved by the CEO, CTO, and security lead. The restored package, ledger, and manifest hashes must equal the approved request.
+9. Request staging and cutover authorization are each consumed once. Expiry, hash drift, missing U02/U03 closure, missing attestation, missing approval, or reuse blocks the workflow.
 
 ## Dreaming D1
 

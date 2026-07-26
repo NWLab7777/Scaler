@@ -14,6 +14,8 @@ MIGRATIONS = (
     ROOT / "supabase/migrations/20260726012631_dreaming_runtime_policy.sql",
 )
 EVIDENCE_MIGRATION = ROOT / "supabase/migrations/20260726020444_evidence_provenance_replacement.sql"
+ATTESTATION_MIGRATION = ROOT / "supabase/migrations/20260726042552_observed_environment_attestation.sql"
+CUTOVER_MIGRATION = ROOT / "supabase/migrations/20260726042604_production_restore_cutover.sql"
 ACCEPTANCE = ROOT / "tests/runtime_governance_acceptance.sql"
 PRODUCTION_BOOTSTRAP = ROOT / "supabase/seed_production_bootstrap.sql"
 EVIDENCE_SEED = ROOT / "supabase/seed_runtime_governance_evidence.sql"
@@ -30,6 +32,8 @@ def main() -> int:
     paths = (
         *MIGRATIONS,
         EVIDENCE_MIGRATION,
+        ATTESTATION_MIGRATION,
+        CUTOVER_MIGRATION,
         ACCEPTANCE,
         PRODUCTION_BOOTSTRAP,
         EVIDENCE_SEED,
@@ -37,7 +41,7 @@ def main() -> int:
         RUNNER,
     )
     files = {path: path.read_text(encoding="utf-8") for path in paths}
-    for source in (*MIGRATIONS, ACCEPTANCE):
+    for source in (*MIGRATIONS, EVIDENCE_MIGRATION, ATTESTATION_MIGRATION, CUTOVER_MIGRATION, ACCEPTANCE):
         if files[source].count("$$") % 2:
             raise AssertionError(f"{source.relative_to(ROOT)} has unbalanced dollar quotes")
 
@@ -115,14 +119,39 @@ def main() -> int:
         require(files[EVIDENCE_MIGRATION], token, EVIDENCE_MIGRATION)
 
     for token in (
+        "create table scaler.evidence_environment_attestations",
+        "EvidenceEnvironmentAttestation:",
+        "CEO, CTO, and security approval",
+        "add column environment_attestation_id",
+        "governance-eligible observed evidence requires an exact approved external environment attestation",
+        "join scaler.evidence_environment_attestations",
+    ):
+        require(files[ATTESTATION_MIGRATION], token, ATTESTATION_MIGRATION)
+
+    for token in (
+        "stage_production_restore_request",
+        "database self-restore is disabled",
+        "create table scaler.production_restore_cutover_authorizations",
+        "create table scaler.production_restore_cutover_executions",
+        "supabase_platform_restore",
+        "postgres_cluster_replace",
+        "post-operation approved external attestation",
+        "deferrable initially deferred",
+    ):
+        require(files[CUTOVER_MIGRATION], token, CUTOVER_MIGRATION)
+
+    for token in (
         "one representative approval incorrectly satisfied a restore request",
-        "one-time restore approval was reusable",
+        "one-time restore staging approval was reusable",
         "expired production restore request was executable",
         "validated U02 and U03 closures did not open the restore policy gate",
         "isolated_recovery_drills",
         "observed_shadow_weeks",
         "official_knowledge_mutations",
         "failed latest Dreaming metric window did not automatically fail down to shadow",
+        "unattested observed evidence became governance eligible",
+        "external environment attestation or production cutover ledger is not exact",
+        "externally_attested_cutovers",
         "'PASS' as runtime_governance",
         "rollback;",
     ):
