@@ -2,6 +2,40 @@ set search_path = scaler, public, extensions;
 
 begin;
 
+do $$
+begin
+  if has_function_privilege('anon', 'public.scaler_whoami()', 'EXECUTE')
+     or has_function_privilege('anon', 'public.scaler_query_approved(text, integer)', 'EXECUTE')
+     or has_function_privilege(
+       'anon',
+       'public.scaler_ingest_notion_page(uuid, uuid, text, bigint, text, timestamptz, timestamptz)',
+       'EXECUTE'
+     ) then
+    raise exception 'anon retained direct runtime RPC execution';
+  end if;
+
+  if not has_function_privilege('authenticated', 'public.scaler_whoami()', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.scaler_query_approved(text, integer)', 'EXECUTE')
+     or has_function_privilege(
+       'authenticated',
+       'public.scaler_ingest_notion_page(uuid, uuid, text, bigint, text, timestamptz, timestamptz)',
+       'EXECUTE'
+     ) then
+    raise exception 'authenticated runtime RPC privileges are not least-privilege';
+  end if;
+
+  if has_function_privilege('service_role', 'public.scaler_whoami()', 'EXECUTE')
+     or has_function_privilege('service_role', 'public.scaler_query_approved(text, integer)', 'EXECUTE')
+     or not has_function_privilege(
+       'service_role',
+       'public.scaler_ingest_notion_page(uuid, uuid, text, bigint, text, timestamptz, timestamptz)',
+       'EXECUTE'
+     ) then
+    raise exception 'service-role runtime RPC privileges are not least-privilege';
+  end if;
+end;
+$$;
+
 create schema auth;
 create table auth.users (id uuid primary key);
 create schema storage;

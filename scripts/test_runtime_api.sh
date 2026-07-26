@@ -12,7 +12,6 @@ source "${repo_root}/scripts/lib/tracked_migrations.sh"
 load_tracked_migrations "${repo_root}"
 sql_files=(
   "${migration_files[@]}"
-  "${repo_root}/supabase/migrations/20260726102931_runtime_api_and_notion_ingestion.sql"
   "${repo_root}/supabase/seed.sql"
   "${repo_root}/tests/runtime_api_acceptance.sql"
 )
@@ -42,6 +41,13 @@ for _ in $(seq 1 30); do
   sleep 1
 done
 docker exec "${container_name}" pg_isready -U postgres -d scaler_acceptance >/dev/null
+
+docker exec --interactive "${container_name}" \
+  psql -U postgres -d scaler_acceptance -v ON_ERROR_STOP=1 <<'SQL'
+create role anon nologin;
+create role authenticated nologin;
+create role service_role nologin;
+SQL
 
 for sql_file in "${sql_files[@]}"; do
   docker exec --interactive "${container_name}" \

@@ -7,6 +7,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 MIGRATION = ROOT / "supabase/migrations/20260726102931_runtime_api_and_notion_ingestion.sql"
+ACL_MIGRATION = ROOT / "supabase/migrations/20260726113750_restrict_runtime_rpc_acl.sql"
 MCP = ROOT / "supabase/functions/scaler-mcp/index.ts"
 COLLECTOR = ROOT / "supabase/functions/notion-collector/index.ts"
 CONFIG = ROOT / "supabase/config.toml"
@@ -18,7 +19,10 @@ def require(text: str, token: str, source: pathlib.Path) -> None:
 
 
 def main() -> int:
-    files = {path: path.read_text(encoding="utf-8") for path in (MIGRATION, MCP, COLLECTOR, CONFIG)}
+    files = {
+        path: path.read_text(encoding="utf-8")
+        for path in (MIGRATION, ACL_MIGRATION, MCP, COLLECTOR, CONFIG)
+    }
     if files[MIGRATION].count("$$") % 2:
         raise AssertionError("runtime API migration has unbalanced dollar quotes")
 
@@ -39,6 +43,15 @@ def main() -> int:
         "to service_role",
     ):
         require(files[MIGRATION], token, MIGRATION)
+
+    for token in (
+        "revoke all on function public.scaler_whoami() from anon",
+        "revoke all on function public.scaler_ingest_notion_page(uuid, uuid, text, bigint, text, timestamptz, timestamptz) from authenticated",
+        "grant execute on function public.scaler_query_approved(text, integer) to authenticated",
+        "grant execute on function public.scaler_ingest_notion_page(uuid, uuid, text, bigint, text, timestamptz, timestamptz) to service_role",
+        "revoke all on function public.scaler_query_approved(text, integer) from service_role",
+    ):
+        require(files[ACL_MIGRATION], token, ACL_MIGRATION)
 
     for token in (
         'const MCP_PROTOCOL_VERSION = "2025-11-25"',
