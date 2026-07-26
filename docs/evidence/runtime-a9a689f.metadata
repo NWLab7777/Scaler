@@ -1,0 +1,8 @@
+commit=a9a689f34ac324e96e1bdff2090de07c05aaeb54
+tree=0389023cb0a53e63823b2d99ea132fd4804b30ba
+command=./scripts/test_runtime_governance.sh
+exit_code=0
+log=docs/evidence/runtime-a9a689f.log
+log_lines=1047
+log_sha256=55a6f98203bca9fe8ff1868818780d91f32e4ccbb8c5904cff6bc183cd680c6a
+postgres_image=postgres@sha256:57c72fd2a128e416c7fcc499958864df5301e940bca0a56f58fddf30ffc07777
