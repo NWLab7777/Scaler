@@ -72,9 +72,17 @@ The post-migration Security Advisor reported three `WARN` items:
 
 The first two are intentional, narrowly granted RPC entry points with internal
 actor, live-session, capability-grant, and append-only audit checks. The third
-is an unresolved hosted Auth setting and must be enabled or explicitly risk
-accepted before external production access. Performance Advisor reported no
-non-info findings.
+is a plan-gated control: Supabase documents Leaked Password Protection as
+available only on the Pro Plan and above:
+<https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection>.
+While Scaler remains on a lower plan, the warning is classified as an accepted
+plan constraint rather than a remediable configuration defect. Internal
+onboarding may continue only with explicitly invited team members, available
+password-length and character requirements, live-session verification, and
+human-governed capability grants. Before external production access, Vernier
+must either upgrade to Pro and enable the control or approve a separately
+documented alternative authentication control set. Performance Advisor reported
+no non-info findings.
 
 This deployment does not create a CTO binding, prove security-lead identity
 verification, grant MCP query authority, close U02/U03, start the four-week
