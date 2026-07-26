@@ -76,3 +76,10 @@ validity window.
 Only after that binding exists may the security lead verify other human Auth
 subjects. Query, proposal, mutation, and approval capabilities remain separate,
 human-governed grants; this invitation creates none of them.
+
+## Subsequent state
+
+The remaining identity boundary in this invitation-time record was later closed
+by the separately witnessed and hashed procedure in
+`2026-07-26-security-lead-auth-binding.md`. This record remains the evidence of
+the earlier pre-binding state and must not be read as a capability grant.
