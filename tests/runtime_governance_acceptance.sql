@@ -2,6 +2,39 @@ set search_path = scaler, public, extensions;
 
 begin;
 
+do $$
+declare
+  original_timezone text := current_setting('TimeZone');
+  utc_hash text;
+  seoul_hash text;
+begin
+  perform set_config('TimeZone', 'UTC', true);
+  utc_hash := scaler.evidence_environment_attestation_payload_hash(
+    'ef000000-0000-0000-0000-000000000001',
+    'u02_backup_readiness', 'supabase_project', 'u02_closure_evidence',
+    'ef000000-0000-0000-0000-000000000002', repeat('1', 64),
+    'supabase', 'supabase://timezone/canonicalization-probe', repeat('2', 64),
+    '2026-07-26T01:30:00Z', 'ef000000-0000-0000-0000-000000000003',
+    '00000000-0000-0000-0000-000000000003',
+    '2026-07-26T01:51:00Z', 'Cross-TimeZone canonicalization probe.'
+  );
+  perform set_config('TimeZone', 'Asia/Seoul', true);
+  seoul_hash := scaler.evidence_environment_attestation_payload_hash(
+    'ef000000-0000-0000-0000-000000000001',
+    'u02_backup_readiness', 'supabase_project', 'u02_closure_evidence',
+    'ef000000-0000-0000-0000-000000000002', repeat('1', 64),
+    'supabase', 'supabase://timezone/canonicalization-probe', repeat('2', 64),
+    '2026-07-26T01:30:00Z', 'ef000000-0000-0000-0000-000000000003',
+    '00000000-0000-0000-0000-000000000003',
+    '2026-07-26T01:51:00Z', 'Cross-TimeZone canonicalization probe.'
+  );
+  perform set_config('TimeZone', original_timezone, true);
+  if utc_hash <> seoul_hash then
+    raise exception 'attestation payload hash changed across TimeZone';
+  end if;
+end;
+$$;
+
 insert into scaler.production_restore_requests (
   restore_request_id, canonical_package_hash, ledger_hash, manifest_hash,
   target_schema, target_environment, target_project_ref,

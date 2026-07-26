@@ -19,6 +19,7 @@ CUTOVER_MIGRATION = ROOT / "supabase/migrations/20260726042604_production_restor
 AUTH_IDENTITY_MIGRATION = ROOT / "supabase/migrations/20260726043000_authenticated_approval_identities.sql"
 AUTH_OVERLAP_MIGRATION = ROOT / "supabase/migrations/20260726043100_actor_auth_binding_overlap_constraints.sql"
 ATTESTATION_BINDING_MIGRATION = ROOT / "supabase/migrations/20260726043200_attestation_approval_payload_binding.sql"
+ATTESTATION_TIMESTAMP_MIGRATION = ROOT / "supabase/migrations/20260726043300_attestation_timestamp_canonicalization.sql"
 ACCEPTANCE = ROOT / "tests/runtime_governance_acceptance.sql"
 PRODUCTION_BOOTSTRAP = ROOT / "supabase/seed_production_bootstrap.sql"
 EVIDENCE_SEED = ROOT / "supabase/seed_runtime_governance_evidence.sql"
@@ -41,6 +42,7 @@ def main() -> int:
         AUTH_IDENTITY_MIGRATION,
         AUTH_OVERLAP_MIGRATION,
         ATTESTATION_BINDING_MIGRATION,
+        ATTESTATION_TIMESTAMP_MIGRATION,
         ACCEPTANCE,
         PRODUCTION_BOOTSTRAP,
         EVIDENCE_SEED,
@@ -57,6 +59,7 @@ def main() -> int:
         AUTH_IDENTITY_MIGRATION,
         AUTH_OVERLAP_MIGRATION,
         ATTESTATION_BINDING_MIGRATION,
+        ATTESTATION_TIMESTAMP_MIGRATION,
         ACCEPTANCE,
     ):
         if files[source].count("$$") % 2:
@@ -199,6 +202,18 @@ def main() -> int:
         )
 
     for token in (
+        "create or replace function scaler.evidence_environment_attestation_payload_hash",
+        "pg_catalog.timestamptz_send(p_observed_at)",
+        "pg_catalog.timestamptz_send(p_recorded_at)",
+        "TimeZone-independent attestation hash",
+    ):
+        require(
+            files[ATTESTATION_TIMESTAMP_MIGRATION],
+            token,
+            ATTESTATION_TIMESTAMP_MIGRATION,
+        )
+
+    for token in (
         "one representative approval incorrectly satisfied a restore request",
         "one-time restore staging approval was reusable",
         "expired production restore request was executable",
@@ -212,6 +227,7 @@ def main() -> int:
         "external environment attestation or production cutover ledger is not exact",
         "approved external attestation content was mutable",
         "post-vote initial attestation substitution was accepted",
+        "attestation payload hash changed across TimeZone",
         "caller-supplied approval actor bypassed Supabase Auth binding",
         "externally_attested_cutovers",
         "'PASS' as runtime_governance",
