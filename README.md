@@ -23,11 +23,23 @@ Run the isolated runtime boundary acceptance with:
 ./scripts/test_runtime_api.sh
 ```
 
-### Local Auth recovery callback
+### Hosted Auth onboarding callback
 
-Invitations and password-recovery emails currently redirect to
-`http://localhost:3000`. Before opening one of those links, start the loopback-
-only callback:
+Invitations and password-recovery emails use the isolated callback at
+`https://scaler-auth-onboarding.vercel.app`. Its version-controlled source is
+under `apps/scaler-auth-onboarding`; the rest of this private repository is not
+part of that deployment. The callback removes token fragments from the address
+bar immediately, retains the access token only in browser memory, never writes
+tokens to browser storage, and signs out the invite or recovery session after
+setting a password.
+
+Only the newest invitation or recovery email may be used. Never paste an Auth
+callback URL into chat, logs, issues, or evidence documents. If one is exposed,
+revoke its server-side session before creating any Scaler actor binding.
+
+The loopback-only callback remains an emergency fallback for an explicitly
+allowlisted local redirect. Start it before opening a link that was deliberately
+generated for `http://localhost:3000`:
 
 ```sh
 ./scripts/run_auth_callback.sh
@@ -39,12 +51,9 @@ Verify the callback without contacting Supabase:
 python3 scripts/check_auth_callback.py
 ```
 
-The callback binds only to `127.0.0.1`, obtains a Supabase publishable key at
-runtime, removes token fragments from the address bar immediately, never sends
-tokens to the local server, and does not persist them. After setting a password
-it signs out the recovery session. Never paste an Auth callback URL into chat,
-logs, issues, or evidence documents. If one is exposed, revoke its server-side
-session before creating any Scaler actor binding.
+The fallback binds only to `127.0.0.1`, obtains a Supabase publishable key at
+runtime, and applies the same browser-only token handling. It is not the normal
+production onboarding path.
 
 ## Implemented schema and acceptance scope
 
