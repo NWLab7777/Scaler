@@ -56,6 +56,12 @@ This branch implements AC01 source-grounded capture, AC02.1 approval lifecycle e
 
 No Notion mutation or migration is performed. Fixture Notion locators are restricted to teamspace `33a8d020-f54e-81af-8915-0042aabd4a29` under Database page `3768d020-f54e-8067-940a-c6a23ea933a1`, and every fixture ingestion has `write_count = 0`.
 
+Runtime retention, backup, recovery, one-time restore approval, and Dreaming D1 operations are defined in [docs/runtime-governance.md](docs/runtime-governance.md). Their executable cross-policy gate is:
+
+```sh
+./scripts/test_runtime_governance.sh
+```
+
 ## Run AC07 Sub-AC 1 canonical export acceptance
 
 With either `DATABASE_URL` plus `psql`, or a running Docker daemon:

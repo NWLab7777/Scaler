@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
-import hashlib
 import pathlib
 import re
 import sys
@@ -63,25 +62,19 @@ def main() -> int:
         for token in expected_case:
             require(files[SEED], token, SEED)
 
-    evidence_vectors = (
-        (SEED, "Canonical U02 retention and legal-hold evidence remains unresolved."),
-        (SEED, "Canonical U03 production RPO and RTO evidence remains unresolved."),
-        (ACCEPTANCE, "Acceptance-only evidence closes U03 inside a rolled-back transaction."),
-        (ACCEPTANCE, "Acceptance-only evidence closes U02 inside a rolled-back transaction."),
-    )
-    for source, rationale in evidence_vectors:
-        require(files[source], rationale, source)
-        require(files[source], hashlib.sha256(rationale.encode("utf-8")).hexdigest(), source)
+    for rationale in (
+        "Canonical U02 retention and legal-hold evidence remains unresolved.",
+        "Canonical U03 production RPO and RTO evidence remains unresolved.",
+    ):
+        require(files[SEED], rationale, SEED)
 
     for token in (
         "restore-policy fixture truth table is not exact",
         "canonical U02/U03 seed state did not remain fail-closed",
-        "production restore was not rejected while U02 and U03 were open",
-        "production restore was not rejected while U02 remained open",
-        "production restore was not rejected while U03 remained open",
-        "non-owner or ungrounded UnknownSlot closure was accepted",
-        "production restore gate did not permit both governed closures",
-        "permitted production restore did not create the verified target",
+        "legacy production restore path was not disabled",
+        "restore-policy decisions or fixtures were mutable",
+        "legacy_path_disabled",
+        "governed_request_path_required",
         "rollback;",
         "'PASS' as ac07_sub_ac_5",
     ):
