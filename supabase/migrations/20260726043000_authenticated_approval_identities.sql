@@ -25,6 +25,9 @@ on scaler.actor_auth_bindings (actor_id, valid_from, valid_until);
 create index actor_auth_bindings_auth_user_window_idx
 on scaler.actor_auth_bindings (auth_user_id, valid_from, valid_until);
 
+create index actor_auth_bindings_verifier_idx
+on scaler.actor_auth_bindings (verified_by_actor_id);
+
 do $$
 begin
   if to_regclass('auth.users') is not null then
