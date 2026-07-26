@@ -156,7 +156,23 @@ insert into scaler.u02_closure_evidence values (
 
 insert into scaler.governance_transitions values (
   'd2450000-0000-0000-0000-000000000001',
-  'EvidenceEnvironmentAttestation:e2100000-0000-0000-0000-000000000001',
+  scaler.evidence_environment_attestation_target_ref(
+    'e2100000-0000-0000-0000-000000000001',
+    'u02_backup_readiness', 'supabase_project', 'u02_closure_evidence',
+    'd2400000-0000-0000-0000-000000000001',
+    scaler.u02_closure_evidence_hash(
+      'd2100000-0000-0000-0000-000000000001',
+      'd2200000-0000-0000-0000-000000000001',
+      'd2300000-0000-0000-0000-000000000001'
+    ),
+    'supabase',
+    'supabase://hdqqfodlmiratsgohaft/backups/u02-acceptance-probe',
+    repeat('1', 64), '2026-07-26T01:30:00Z',
+    'd2450000-0000-0000-0000-000000000001',
+    '00000000-0000-0000-0000-000000000003',
+    '2026-07-26T01:51:00Z',
+    'Acceptance-only simulation of a separately approved external provider attestation.'
+  ),
   'proposed', 'approved',
   '00000000-0000-0000-0000-000000000003',
   '00000000-0000-0000-0000-000000000003',
@@ -174,6 +190,33 @@ insert into scaler.approval_votes values
   ('d2460000-0000-0000-0000-000000000003', 'd2450000-0000-0000-0000-000000000001',
    '00000000-0000-0000-0000-000000000003', 'security_lead', 'approve', array['security'],
    '2026-07-26T01:47:00Z', 'Security owns the external environment attestation.');
+
+do $$
+declare substitution_blocked boolean := false;
+begin
+  begin
+    insert into scaler.evidence_environment_attestations
+    select
+      'e2100000-0000-0000-0000-000000000001',
+      'u02_backup_readiness', 'supabase_project',
+      'u02_closure_evidence', evidence.u02_closure_evidence_id,
+      evidence.evidence_hash,
+      'post-vote-substituted-provider',
+      'supabase://hdqqfodlmiratsgohaft/backups/u02-acceptance-probe',
+      repeat('1', 64), evidence.evaluated_at,
+      'd2450000-0000-0000-0000-000000000001',
+      '00000000-0000-0000-0000-000000000003',
+      '2026-07-26T01:51:00Z',
+      'Acceptance-only simulation of a separately approved external provider attestation.'
+    from scaler.u02_closure_evidence evidence
+    where evidence.u02_closure_evidence_id = 'd2400000-0000-0000-0000-000000000001';
+  exception when insufficient_privilege then substitution_blocked := true;
+  end;
+  if not substitution_blocked then
+    raise exception 'post-vote initial attestation substitution was accepted';
+  end if;
+end;
+$$;
 
 insert into scaler.evidence_environment_attestations
 select
@@ -314,7 +357,24 @@ insert into scaler.recovery_closure_evidence values (
 
 insert into scaler.governance_transitions values (
   'd3350000-0000-0000-0000-000000000001',
-  'EvidenceEnvironmentAttestation:e2100000-0000-0000-0000-000000000002',
+  scaler.evidence_environment_attestation_target_ref(
+    'e2100000-0000-0000-0000-000000000002',
+    'u03_recovery_readiness', 'isolated_recovery',
+    'recovery_closure_evidence',
+    'd3300000-0000-0000-0000-000000000001',
+    scaler.recovery_closure_evidence_hash(
+      'd3100000-0000-0000-0000-000000000001',
+      'd3200000-0000-0000-0000-000000000001',
+      'd3200000-0000-0000-0000-000000000002'
+    ),
+    'independent-recovery-runner',
+    'external://recovery/u03-acceptance-probe', repeat('2', 64),
+    '2026-07-26T02:20:00Z',
+    'd3350000-0000-0000-0000-000000000001',
+    '00000000-0000-0000-0000-000000000003',
+    '2026-07-26T02:20:30Z',
+    'Acceptance-only simulation of a separately approved recovery-runner attestation.'
+  ),
   'proposed', 'approved',
   '00000000-0000-0000-0000-000000000003',
   '00000000-0000-0000-0000-000000000003',
@@ -404,6 +464,7 @@ do $$
 declare
   approved_package text;
   stage_execution_id uuid;
+  stage_executed_at timestamptz;
   reuse_blocked boolean := false;
   expiry_blocked boolean := false;
   mismatched_project_blocked boolean := false;
@@ -433,6 +494,9 @@ begin
     'd3500000-0000-0000-0000-000000000001', approved_package,
     '00000000-0000-0000-0000-000000000002'
   );
+  select execution.executed_at into strict stage_executed_at
+  from scaler.production_restore_executions execution
+  where execution.restore_execution_id = stage_execution_id;
   if stage_execution_id is null or to_regnamespace('scaler_restore_runtime_governance') is null then
     raise exception 'approved one-time restore staging did not create the isolated target';
   end if;
@@ -449,7 +513,19 @@ begin
 
   insert into scaler.governance_transitions values (
     'd3520000-0000-0000-0000-000000000001',
-    'EvidenceEnvironmentAttestation:e2200000-0000-0000-0000-000000000001',
+    scaler.evidence_environment_attestation_target_ref(
+      'e2200000-0000-0000-0000-000000000001',
+      'production_restore_execution', 'production',
+      'production_restore_executions', stage_execution_id,
+      scaler.canonical_export_sha256(approved_package),
+      'supabase',
+      'supabase://hdqqfodlmiratsgohaft/restore-staging/acceptance-probe',
+      repeat('4', 64), stage_executed_at,
+      'd3520000-0000-0000-0000-000000000001',
+      '00000000-0000-0000-0000-000000000003',
+      request_time + interval '4 minutes 30 seconds',
+      'Acceptance-only simulation of independent staged package verification.'
+    ),
     'proposed', 'approved',
     '00000000-0000-0000-0000-000000000003',
     '00000000-0000-0000-0000-000000000003',
@@ -519,7 +595,20 @@ begin
 
   insert into scaler.governance_transitions values (
     'd3560000-0000-0000-0000-000000000001',
-    'EvidenceEnvironmentAttestation:e2200000-0000-0000-0000-000000000002',
+    scaler.evidence_environment_attestation_target_ref(
+      'e2200000-0000-0000-0000-000000000002',
+      'production_restore_execution', 'production',
+      'production_restore_cutover_executions',
+      'd3550000-0000-0000-0000-000000000001',
+      scaler.canonical_export_sha256(approved_package),
+      'supabase',
+      'supabase://hdqqfodlmiratsgohaft/restore-cutover/acceptance-probe',
+      repeat('5', 64), request_time + interval '7 minutes',
+      'd3560000-0000-0000-0000-000000000001',
+      '00000000-0000-0000-0000-000000000003',
+      request_time + interval '8 minutes 10 seconds',
+      'Acceptance-only simulation of independent post-cutover verification.'
+    ),
     'proposed', 'approved',
     '00000000-0000-0000-0000-000000000003',
     '00000000-0000-0000-0000-000000000003',
@@ -659,7 +748,20 @@ insert into scaler.dreaming_metric_windows values (
 
 insert into scaler.governance_transitions values (
   'd4250000-0000-0000-0000-000000000001',
-  'EvidenceEnvironmentAttestation:e2100000-0000-0000-0000-000000000003',
+  scaler.evidence_environment_attestation_target_ref(
+    'e2100000-0000-0000-0000-000000000003',
+    'u04_dreaming_readiness', 'production', 'dreaming_metric_windows',
+    'd4200000-0000-0000-0000-000000000001',
+    scaler.dreaming_metric_window_evidence_hash(
+      'd4200000-0000-0000-0000-000000000001'
+    ),
+    'production-observer', 'external://dreaming/u04-acceptance-probe',
+    repeat('3', 64), '2026-06-29T00:10:00Z',
+    'd4250000-0000-0000-0000-000000000001',
+    '00000000-0000-0000-0000-000000000003',
+    '2026-07-26T02:29:30Z',
+    'Acceptance-only simulation of a separately approved production observer attestation.'
+  ),
   'proposed', 'approved',
   '00000000-0000-0000-0000-000000000003',
   '00000000-0000-0000-0000-000000000003',

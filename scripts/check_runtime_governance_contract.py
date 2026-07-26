@@ -18,6 +18,7 @@ ATTESTATION_MIGRATION = ROOT / "supabase/migrations/20260726042552_observed_envi
 CUTOVER_MIGRATION = ROOT / "supabase/migrations/20260726042604_production_restore_cutover.sql"
 AUTH_IDENTITY_MIGRATION = ROOT / "supabase/migrations/20260726043000_authenticated_approval_identities.sql"
 AUTH_OVERLAP_MIGRATION = ROOT / "supabase/migrations/20260726043100_actor_auth_binding_overlap_constraints.sql"
+ATTESTATION_BINDING_MIGRATION = ROOT / "supabase/migrations/20260726043200_attestation_approval_payload_binding.sql"
 ACCEPTANCE = ROOT / "tests/runtime_governance_acceptance.sql"
 PRODUCTION_BOOTSTRAP = ROOT / "supabase/seed_production_bootstrap.sql"
 EVIDENCE_SEED = ROOT / "supabase/seed_runtime_governance_evidence.sql"
@@ -39,6 +40,7 @@ def main() -> int:
         CUTOVER_MIGRATION,
         AUTH_IDENTITY_MIGRATION,
         AUTH_OVERLAP_MIGRATION,
+        ATTESTATION_BINDING_MIGRATION,
         ACCEPTANCE,
         PRODUCTION_BOOTSTRAP,
         EVIDENCE_SEED,
@@ -54,6 +56,7 @@ def main() -> int:
         CUTOVER_MIGRATION,
         AUTH_IDENTITY_MIGRATION,
         AUTH_OVERLAP_MIGRATION,
+        ATTESTATION_BINDING_MIGRATION,
         ACCEPTANCE,
     ):
         if files[source].count("$$") % 2:
@@ -183,6 +186,19 @@ def main() -> int:
         require(files[AUTH_OVERLAP_MIGRATION], token, AUTH_OVERLAP_MIGRATION)
 
     for token in (
+        "create function scaler.evidence_environment_attestation_payload_hash",
+        "create function scaler.evidence_environment_attestation_target_ref",
+        "create or replace function scaler.validate_evidence_environment_attestation",
+        "approval of its complete payload hash",
+        "post-vote initial-insert substitution is rejected",
+    ):
+        require(
+            files[ATTESTATION_BINDING_MIGRATION],
+            token,
+            ATTESTATION_BINDING_MIGRATION,
+        )
+
+    for token in (
         "one representative approval incorrectly satisfied a restore request",
         "one-time restore staging approval was reusable",
         "expired production restore request was executable",
@@ -195,6 +211,7 @@ def main() -> int:
         "cutover target project was not bound to the approved restore request",
         "external environment attestation or production cutover ledger is not exact",
         "approved external attestation content was mutable",
+        "post-vote initial attestation substitution was accepted",
         "caller-supplied approval actor bypassed Supabase Auth binding",
         "externally_attested_cutovers",
         "'PASS' as runtime_governance",
