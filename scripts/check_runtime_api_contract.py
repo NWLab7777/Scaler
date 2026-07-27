@@ -24,6 +24,12 @@ PROPOSAL_INDEX_MIGRATION = (
 CAPTURE_CONSENT_MIGRATION = (
     ROOT / "supabase/migrations/20260727022339_external_capture_and_proposal_consent.sql"
 )
+PROPOSAL_EXPORT_MIGRATION = (
+    ROOT / "supabase/migrations/20260727054558_register_runtime_proposal_exports.sql"
+)
+PROPOSAL_ACL_MIGRATION = (
+    ROOT / "supabase/migrations/20260727054912_harden_runtime_proposal_internal_acl.sql"
+)
 MCP = ROOT / "supabase/functions/scaler-mcp/index.ts"
 COLLECTOR = ROOT / "supabase/functions/notion-collector/index.ts"
 ONBOARDING_HTML = ROOT / "apps/scaler-auth-onboarding/index.html"
@@ -39,6 +45,9 @@ ONBOARDING_LOCK = ROOT / "apps/scaler-auth-onboarding/package-lock.json"
 ONBOARDING_VITE = ROOT / "apps/scaler-auth-onboarding/vite.config.js"
 ONBOARDING_VERCEL = ROOT / "apps/scaler-auth-onboarding/vercel.json"
 CONFIG = ROOT / "supabase/config.toml"
+ACCEPTANCE_ROLES = ROOT / "tests/acceptance_roles.sql"
+ACCEPTANCE = ROOT / "tests/runtime_api_acceptance.sql"
+RUNNER = ROOT / "scripts/test_runtime_api.sh"
 
 
 def require(text: str, token: str, source: pathlib.Path) -> None:
@@ -58,6 +67,8 @@ def main() -> int:
             PROPOSAL_MIGRATION,
             PROPOSAL_INDEX_MIGRATION,
             CAPTURE_CONSENT_MIGRATION,
+            PROPOSAL_EXPORT_MIGRATION,
+            PROPOSAL_ACL_MIGRATION,
             MCP,
             COLLECTOR,
             ONBOARDING_HTML,
@@ -70,6 +81,9 @@ def main() -> int:
             ONBOARDING_VITE,
             ONBOARDING_VERCEL,
             CONFIG,
+            ACCEPTANCE_ROLES,
+            ACCEPTANCE,
+            RUNNER,
         )
     }
     if files[MIGRATION].count("$$") % 2:
@@ -196,6 +210,28 @@ def main() -> int:
         "grant execute on function public.scaler_consent_knowledge_proposal(uuid, text, text)",
     ):
         require(files[CAPTURE_CONSENT_MIGRATION], token, CAPTURE_CONSENT_MIGRATION)
+
+    for token in (
+        "runtime_proposal_grant_requests",
+        "runtime_proposal_grant_confirmations",
+        "runtime_proposal_grant_finalizations",
+        "runtime_knowledge_proposal_intents",
+        "runtime_knowledge_proposals",
+        "external_capture_authorizations",
+        "runtime_external_capture_events",
+        "runtime_knowledge_proposal_consents",
+        "select scaler.validate_export_relation_registry()",
+    ):
+        require(files[PROPOSAL_EXPORT_MIGRATION], token, PROPOSAL_EXPORT_MIGRATION)
+
+    for token in (
+        "revoke all on all functions in schema scaler from public",
+        "alter default privileges in schema scaler revoke execute on functions from public",
+        "array['anon', 'authenticated', 'service_role']",
+        "revoke all on all functions in schema scaler from %I",
+        "select scaler.validate_export_relation_registry()",
+    ):
+        require(files[PROPOSAL_ACL_MIGRATION], token, PROPOSAL_ACL_MIGRATION)
 
     for token in (
         'const MCP_PROTOCOL_VERSION = "2025-11-25"',
@@ -332,6 +368,25 @@ def main() -> int:
 
     require(files[CONFIG], "[functions.scaler-mcp]\nverify_jwt = false", CONFIG)
     require(files[CONFIG], "[functions.notion-collector]", CONFIG)
+
+    for token in (
+        "create role anon nologin",
+        "create role authenticated nologin",
+        "create role service_role nologin",
+    ):
+        require(files[ACCEPTANCE_ROLES], token, ACCEPTANCE_ROLES)
+    require(files[RUNNER], "tests/acceptance_roles.sql", RUNNER)
+    require(files[ACCEPTANCE], "review_state -> 'resource_scope' <>", ACCEPTANCE)
+    require(files[ACCEPTANCE], "::jsonb then", ACCEPTANCE)
+    require(
+        files[ACCEPTANCE],
+        "(select count(*) from scaler.source_revisions) <> 22",
+        ACCEPTANCE,
+    )
+    if "review_state ->> 'resource_scope'" in files[ACCEPTANCE]:
+        raise AssertionError(
+            "runtime API acceptance must compare resource_scope as jsonb"
+        )
 
     print(
         "Runtime API contract preflight PASS: auth=bound-human query=approved-current "

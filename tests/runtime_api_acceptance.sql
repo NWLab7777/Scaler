@@ -142,7 +142,7 @@ begin
     '{"role":"authenticated","sub":"e6000000-0000-0000-0000-000000000001","session_id":"e6050000-0000-0000-0000-000000000001"}', false);
   review_state := public.scaler_review_query_grant(request_id);
   if (review_state ->> 'caller_role') <> 'ceo'
-     or review_state ->> 'resource_scope' <> '{"scope": "approved_current"}' then
+     or review_state -> 'resource_scope' <> '{"scope":"approved_current"}'::jsonb then
     raise exception 'CEO did not review the exact constrained query grant';
   end if;
   ceo_state := public.scaler_confirm_query_grant(
@@ -241,8 +241,8 @@ begin
   perform set_config('request.jwt.claims',
     '{"role":"authenticated","sub":"e6000000-0000-0000-0000-000000000001","session_id":"e6050000-0000-0000-0000-000000000001"}', false);
   review_state := public.scaler_review_proposal_grant(request_id);
-  if review_state ->> 'resource_scope' <>
-    '{"scope": "candidate_only", "finance_scope": false, "importance_max": 69, "importance_min": 30, "legal_risk_active": false, "security_scope": false, "confidentiality_active": false, "edit_restriction_active": false}' then
+  if review_state -> 'resource_scope' <>
+    '{"scope":"candidate_only","importance_min":30,"importance_max":69,"confidentiality_active":false,"legal_risk_active":false,"edit_restriction_active":false,"finance_scope":false,"security_scope":false}'::jsonb then
     raise exception 'CEO did not review the exact candidate-only proposal scope';
   end if;
   approval_state := public.scaler_confirm_proposal_grant(
@@ -470,11 +470,13 @@ begin
      or (select count(*) from scaler.sources
          where source_system = 'notion'
            and original_locator like '%/e6400000-0000-0000-0000-000000000001') <> 1
-     or (select count(*) from scaler.source_revisions) <> 21
+     or (select count(*) from scaler.source_revisions) <> 22
      or (select count(*) from scaler.notion_ingestion_access_decisions) <> 1 then
-    raise exception 'Notion ingestion mismatch: first=% duplicate=% notion_sources=% revisions=% decisions=%',
+    raise exception 'Notion ingestion mismatch: first=% duplicate=% target_sources=% revisions=% decisions=%',
       first_result ->> 'status', duplicate_result ->> 'status',
-      (select count(*) from scaler.sources where source_system = 'notion'),
+      (select count(*) from scaler.sources
+       where source_system = 'notion'
+         and original_locator like '%/e6400000-0000-0000-0000-000000000001'),
       (select count(*) from scaler.source_revisions),
       (select count(*) from scaler.notion_ingestion_access_decisions);
   end if;

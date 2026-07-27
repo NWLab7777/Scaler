@@ -8,6 +8,7 @@ python3 "${repo_root}/scripts/check_runtime_governance_contract.py"
 source "${repo_root}/scripts/lib/tracked_migrations.sh"
 load_tracked_migrations "${repo_root}"
 sql_files=(
+  "${repo_root}/tests/acceptance_roles.sql"
   "${migration_files[@]}"
   "${repo_root}/supabase/seed.sql"
   "${repo_root}/supabase/seed_ac07_canonical_export.sql"

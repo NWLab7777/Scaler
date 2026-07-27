@@ -349,6 +349,7 @@ def main() -> int:
 
     for token in (
         "load_tracked_migrations",
+        "tests/acceptance_roles.sql",
         "seed_ac07_production_restore_policy.sql",
         EVIDENCE_SEED.name,
         ACCEPTANCE.name,
