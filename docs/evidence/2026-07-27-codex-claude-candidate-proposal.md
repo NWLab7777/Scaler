@@ -40,7 +40,7 @@ Version 8 then created and reviewed exactly one low-risk candidate:
 - Title: `Scaler MCP candidate-to-proposed governance path is operational in Codex`
 - Kind/section: `claim` / `technology`
 - Importance: 40
-- Epistemic/governance status: `observed` / `candidate`
+- Epistemic/original governance status: `observed` / `candidate`
 - Source revision: `0b1f4f92-338f-4f63-b1a6-e651c8296fa1`
 - Source span: `ae656a02-e209-44bb-b6a1-872eb2564bab`
 - Proposal payload hash:
@@ -50,6 +50,33 @@ Version 8 then created and reviewed exactly one low-risk candidate:
 - Confidentiality, legal-risk, edit-restriction, finance, and security flags:
   all false
 - `consent_required=true`; `official_knowledge_changed=false`
+
+## Exact CTO item consent
+
+The CTO then explicitly stated that the exact payload and review content had
+been checked and consented to this one item advancing from `candidate` to
+`proposed`. Codex re-read the proposal before writing. It proceeded only after
+the live response still matched the proposal ID, payload hash, review snapshot
+hash, importance 40, all five false risk flags, `consent_required=true`, current
+`candidate` status, and `official_knowledge_changed=false`.
+
+Exactly one item consent was then recorded:
+
+- Consent: `7685c64c-7033-46c2-85b7-33381682370d`
+- Transition: `b2290439-143f-4fe3-b22f-0de5d634202f`
+- Approval vote: `a348fc51-36eb-4887-aad9-ab7785b2fb65`
+- Resulting governance status: `proposed`
+- Consent hash:
+  `5b3c715ec22a87670b1091c78593290dfe62261f9cba0511a55bc6d492710b0e`
+- Consented at: `2026-07-27T02:43:30.911401+00:00`
+- Auth user and session binding: present
+- `official_knowledge_changed=false`
+
+A separate read-only Supabase query found one matching consent row, one
+`candidate` to `proposed` PASS transition with the payload-bound target
+reference, and one matching approval vote satisfying
+`proposal:item_owner_consent`. This was an item-owner proposal consent, not an
+official-knowledge approval.
 
 ## Manual Claude acceptance
 
@@ -64,21 +91,23 @@ returned the same proposal title, content, actor, importance, source lineage,
 payload hash, review hash, and all five false risk flags. It did not call the
 grant-review tool or the consent tool.
 
-## Observed counts and remaining human gate
+## Observed counts and remaining governance boundary
 
-After Codex creation and Claude review, the remote counts were:
+After Codex creation, Claude review, and the exact CTO item consent, the remote
+counts were:
 
 - prepared intents: 3, including two failed-version prepared-only intents
 - private proposal Storage objects: 1
 - finalized proposals: 1
-- candidates: 1
-- item consents / proposed items: 0 / 0
+- candidates: 0
+- item consents / proposed items: 1 / 1
 - approved official claims, relationships, and plan revisions: 0
+- external-capture authorizations / capture events: 0 / 0
 
-The exact item remains `candidate`. Advancing it to `proposed` requires a new,
-item-specific human consent to the payload and review hashes above. A general
-architecture approval is intentionally insufficient. Official promotion remains
-unimplemented in MCP and human-governed.
+The exact item is now `proposed`. A general architecture approval was not used
+as a substitute for the item-specific consent. Official promotion remains
+unimplemented in MCP and human-governed; this evidence does not authorize or
+claim an official promotion.
 
 No Notion read or write was performed during this acceptance.
 
@@ -88,6 +117,8 @@ No Notion read or write was performed during this acceptance.
 - `deno check supabase/functions/scaler-mcp/index.ts`: PASS
 - `git diff --check`: PASS
 - The remote migration transaction compiled and applied successfully.
+- A post-consent read-only remote query verified the unique consent, transition,
+  approval vote, authentication binding, and unchanged zero official counts.
 - The full isolated SQL acceptance requires `DATABASE_URL` plus `psql`, or a
   running Docker daemon. Neither runtime was available for this evidence run, so
   the live Codex/Claude surface and remote ACL/RLS checks were used instead.
