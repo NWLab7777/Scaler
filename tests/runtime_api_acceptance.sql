@@ -9,6 +9,14 @@ begin
      or has_function_privilege('anon', 'public.scaler_request_query_grant(text)', 'EXECUTE')
      or has_function_privilege('anon', 'public.scaler_review_query_grant(uuid)', 'EXECUTE')
      or has_function_privilege('anon', 'public.scaler_confirm_query_grant(uuid, text, text)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.scaler_request_proposal_grant(integer, text)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.scaler_review_proposal_grant(uuid)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.scaler_confirm_proposal_grant(uuid, text, text)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.scaler_prepare_knowledge_proposal(text, text, text, text, text, integer, text)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.scaler_finalize_knowledge_proposal(uuid)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.scaler_list_my_knowledge_proposals(integer)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.scaler_review_knowledge_proposal(uuid)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.scaler_consent_knowledge_proposal(uuid, text, text)', 'EXECUTE')
      or has_function_privilege(
        'anon',
        'public.scaler_ingest_notion_page(uuid, uuid, text, bigint, text, timestamptz, timestamptz)',
@@ -22,6 +30,14 @@ begin
      or not has_function_privilege('authenticated', 'public.scaler_request_query_grant(text)', 'EXECUTE')
      or not has_function_privilege('authenticated', 'public.scaler_review_query_grant(uuid)', 'EXECUTE')
      or not has_function_privilege('authenticated', 'public.scaler_confirm_query_grant(uuid, text, text)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.scaler_request_proposal_grant(integer, text)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.scaler_review_proposal_grant(uuid)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.scaler_confirm_proposal_grant(uuid, text, text)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.scaler_prepare_knowledge_proposal(text, text, text, text, text, integer, text)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.scaler_finalize_knowledge_proposal(uuid)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.scaler_list_my_knowledge_proposals(integer)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.scaler_review_knowledge_proposal(uuid)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.scaler_consent_knowledge_proposal(uuid, text, text)', 'EXECUTE')
      or has_function_privilege(
        'authenticated',
        'public.scaler_ingest_notion_page(uuid, uuid, text, bigint, text, timestamptz, timestamptz)',
@@ -35,6 +51,14 @@ begin
      or has_function_privilege('service_role', 'public.scaler_request_query_grant(text)', 'EXECUTE')
      or has_function_privilege('service_role', 'public.scaler_review_query_grant(uuid)', 'EXECUTE')
      or has_function_privilege('service_role', 'public.scaler_confirm_query_grant(uuid, text, text)', 'EXECUTE')
+     or has_function_privilege('service_role', 'public.scaler_request_proposal_grant(integer, text)', 'EXECUTE')
+     or has_function_privilege('service_role', 'public.scaler_review_proposal_grant(uuid)', 'EXECUTE')
+     or has_function_privilege('service_role', 'public.scaler_confirm_proposal_grant(uuid, text, text)', 'EXECUTE')
+     or has_function_privilege('service_role', 'public.scaler_prepare_knowledge_proposal(text, text, text, text, text, integer, text)', 'EXECUTE')
+     or has_function_privilege('service_role', 'public.scaler_finalize_knowledge_proposal(uuid)', 'EXECUTE')
+     or has_function_privilege('service_role', 'public.scaler_list_my_knowledge_proposals(integer)', 'EXECUTE')
+     or has_function_privilege('service_role', 'public.scaler_review_knowledge_proposal(uuid)', 'EXECUTE')
+     or has_function_privilege('service_role', 'public.scaler_consent_knowledge_proposal(uuid, text, text)', 'EXECUTE')
      or not has_function_privilege(
        'service_role',
        'public.scaler_ingest_notion_page(uuid, uuid, text, bigint, text, timestamptz, timestamptz)',
@@ -168,6 +192,164 @@ begin
 end;
 $$;
 
+set constraints all deferred;
+
+do $$
+declare
+  request_state jsonb;
+  review_state jsonb;
+  approval_state jsonb;
+  prepared_state jsonb;
+  finalized_state jsonb;
+  proposal_review_state jsonb;
+  consent_state jsonb;
+  list_state jsonb;
+  request_id uuid;
+  intent_id uuid;
+  proposal_id uuid;
+  proposal_hash text;
+  official_count_before bigint;
+  official_count_after bigint;
+begin
+  select
+    (select count(*) from scaler.claim_revisions where governance_status = 'approved')
+    + (select count(*) from scaler.relationship_assertions where governance_status = 'approved')
+    + (select count(*) from scaler.plan_option_revisions where governance_status = 'approved')
+  into official_count_before;
+
+  perform set_config('request.jwt.claims',
+    '{"role":"authenticated","sub":"e6000000-0000-0000-0000-000000000002","session_id":"e6050000-0000-0000-0000-000000000002"}', false);
+  request_state := public.scaler_request_proposal_grant(
+    7,
+    'Allow CTO to submit low-risk candidate knowledge with immutable provenance.'
+  );
+  request_id := (request_state ->> 'request_id')::uuid;
+  if request_state ->> 'subject_role' <> 'cto'
+     or (request_state ->> 'finalized')::boolean
+     or (request_state ->> 'grant_active')::boolean then
+    raise exception 'CTO proposal grant request did not remain pending';
+  end if;
+
+  begin
+    perform public.scaler_confirm_proposal_grant(
+      request_id, 'approve', 'CTO must not self-approve.'
+    );
+    raise exception 'CTO unexpectedly self-approved the proposal grant';
+  exception when insufficient_privilege then null;
+  end;
+
+  perform set_config('request.jwt.claims',
+    '{"role":"authenticated","sub":"e6000000-0000-0000-0000-000000000001","session_id":"e6050000-0000-0000-0000-000000000001"}', false);
+  review_state := public.scaler_review_proposal_grant(request_id);
+  if review_state ->> 'resource_scope' <>
+    '{"scope": "candidate_only", "finance_scope": false, "importance_max": 69, "importance_min": 30, "legal_risk_active": false, "security_scope": false, "confidentiality_active": false, "edit_restriction_active": false}' then
+    raise exception 'CEO did not review the exact candidate-only proposal scope';
+  end if;
+  approval_state := public.scaler_confirm_proposal_grant(
+    request_id, 'approve', 'CEO cross-approves this bounded CTO candidate grant.'
+  );
+  if not (approval_state ->> 'finalized')::boolean
+     or not (approval_state ->> 'grant_active')::boolean
+     or (select count(*) from scaler.runtime_proposal_grant_finalizations) <> 1
+     or (select count(*) from scaler.capability_grants where mcp_capability = 'propose') <> 1 then
+    raise exception 'CEO approval did not atomically activate one proposal grant';
+  end if;
+
+  perform set_config('request.jwt.claims',
+    '{"role":"authenticated","sub":"e6000000-0000-0000-0000-000000000002","session_id":"e6050000-0000-0000-0000-000000000002"}', false);
+  begin
+    perform public.scaler_prepare_knowledge_proposal(
+      'claim', 'blueprint', 'Importance boundary violation',
+      'This candidate must be rejected before any payload is prepared.',
+      'observed', 70, null
+    );
+    raise exception 'importance 70 unexpectedly entered the general candidate path';
+  exception when data_exception then null;
+  end;
+
+  prepared_state := public.scaler_prepare_knowledge_proposal(
+    'plan', 'blueprint', 'Candidate-only MCP write acceptance',
+    'Codex and Claude may submit sourced candidates; official promotion remains human-approved.',
+    'observed', 60, 'Acceptance payload generated inside the isolated database.'
+  );
+  intent_id := (prepared_state ->> 'intent_id')::uuid;
+  insert into storage.objects (bucket_id, name) values (
+    prepared_state ->> 'storage_bucket',
+    prepared_state ->> 'storage_object_path'
+  );
+  finalized_state := public.scaler_finalize_knowledge_proposal(intent_id);
+  proposal_id := (finalized_state ->> 'proposal_id')::uuid;
+  proposal_hash := finalized_state ->> 'content_hash';
+  if finalized_state ->> 'status' <> 'created'
+     or finalized_state ->> 'governance_status' <> 'candidate'
+     or (finalized_state ->> 'official_knowledge_changed')::boolean
+     or (select count(*) from scaler.runtime_knowledge_proposal_intents) <> 1
+     or (select count(*) from scaler.runtime_knowledge_proposals) <> 1
+     or (select count(*) from scaler.sources where source_system = 'mcp_submission') <> 1
+     or (select count(*) from scaler.source_revisions revision
+         join scaler.runtime_knowledge_proposals proposal using (source_revision_id)) <> 1 then
+    raise exception 'candidate proposal did not preserve its immutable source lineage';
+  end if;
+
+  proposal_review_state := public.scaler_review_knowledge_proposal(proposal_id);
+  if proposal_review_state ->> 'current_governance_status' <> 'candidate'
+     or not (proposal_review_state ->> 'consent_required')::boolean
+     or proposal_review_state ->> 'proposal_payload_hash' <> proposal_hash
+     or (proposal_review_state ->> 'official_knowledge_changed')::boolean then
+    raise exception 'candidate proposal review did not bind the exact payload';
+  end if;
+
+  begin
+    perform public.scaler_consent_knowledge_proposal(
+      proposal_id, repeat('0', 64), 'A mismatched payload must not be accepted.'
+    );
+    raise exception 'mismatched proposal payload unexpectedly received consent';
+  exception when insufficient_privilege then null;
+  end;
+
+  consent_state := public.scaler_consent_knowledge_proposal(
+    proposal_id, proposal_hash,
+    'CTO explicitly consents to advance this exact reviewed candidate to proposed.'
+  );
+  if consent_state ->> 'governance_status' <> 'proposed'
+     or (consent_state ->> 'official_knowledge_changed')::boolean
+     or (select count(*) from scaler.runtime_knowledge_proposal_consents
+         where runtime_knowledge_proposal_id = proposal_id) <> 1
+     or (select count(*) from scaler.governance_transitions
+         where target_ref = 'RuntimeKnowledgeProposal:' || proposal_id::text
+           || ':sha256:' || proposal_hash
+           and from_status = 'candidate'
+           and to_status = 'proposed') <> 1 then
+    raise exception 'exact candidate consent did not create one proposed transition';
+  end if;
+
+  perform public.scaler_consent_knowledge_proposal(
+    proposal_id, proposal_hash,
+    'Repeated exact consent must be idempotent.'
+  );
+  if (select count(*) from scaler.runtime_knowledge_proposal_consents
+      where runtime_knowledge_proposal_id = proposal_id) <> 1 then
+    raise exception 'repeated exact consent created duplicate evidence';
+  end if;
+
+  list_state := public.scaler_list_my_knowledge_proposals(20);
+  if (list_state ->> 'returned_row_count')::integer <> 1
+     or list_state #>> '{items,0,title}' <> 'Candidate-only MCP write acceptance'
+     or list_state #>> '{items,0,governance_status}' <> 'proposed' then
+    raise exception 'bound CTO could not list exactly the consented proposal';
+  end if;
+
+  select
+    (select count(*) from scaler.claim_revisions where governance_status = 'approved')
+    + (select count(*) from scaler.relationship_assertions where governance_status = 'approved')
+    + (select count(*) from scaler.plan_option_revisions where governance_status = 'approved')
+  into official_count_after;
+  if official_count_before <> official_count_after then
+    raise exception 'candidate submission changed official knowledge';
+  end if;
+end;
+$$;
+
 delete from auth.sessions
 where id = 'e6050000-0000-0000-0000-000000000002';
 
@@ -186,6 +368,35 @@ begin
   begin
     perform public.scaler_request_query_grant('A logged-out session must not create a grant request.');
     raise exception 'logged-out session unexpectedly requested a query grant';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.scaler_request_proposal_grant(
+      7, 'A logged-out session must not create a proposal grant request.'
+    );
+    raise exception 'logged-out session unexpectedly requested a proposal grant';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.scaler_list_my_knowledge_proposals(20);
+    raise exception 'logged-out session unexpectedly listed candidate proposals';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.scaler_review_knowledge_proposal(
+      (select runtime_knowledge_proposal_id
+       from scaler.runtime_knowledge_proposals limit 1)
+    );
+    raise exception 'logged-out session unexpectedly reviewed a knowledge proposal';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.scaler_consent_knowledge_proposal(
+      (select runtime_knowledge_proposal_id
+       from scaler.runtime_knowledge_proposals limit 1),
+      repeat('0', 64), 'A logged-out session must not consent.'
+    );
+    raise exception 'logged-out session unexpectedly consented to a knowledge proposal';
   exception when insufficient_privilege then null;
   end;
   begin

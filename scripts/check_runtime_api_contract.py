@@ -15,6 +15,15 @@ GRANT_APPROVAL_MIGRATION = (
 GRANT_INDEX_MIGRATION = (
     ROOT / "supabase/migrations/20260726165138_runtime_query_grant_indexes.sql"
 )
+PROPOSAL_MIGRATION = (
+    ROOT / "supabase/migrations/20260727015011_runtime_candidate_proposals.sql"
+)
+PROPOSAL_INDEX_MIGRATION = (
+    ROOT / "supabase/migrations/20260727020040_runtime_candidate_proposal_indexes.sql"
+)
+CAPTURE_CONSENT_MIGRATION = (
+    ROOT / "supabase/migrations/20260727022339_external_capture_and_proposal_consent.sql"
+)
 MCP = ROOT / "supabase/functions/scaler-mcp/index.ts"
 COLLECTOR = ROOT / "supabase/functions/notion-collector/index.ts"
 ONBOARDING_HTML = ROOT / "apps/scaler-auth-onboarding/index.html"
@@ -46,6 +55,9 @@ def main() -> int:
             SESSION_MIGRATION,
             GRANT_APPROVAL_MIGRATION,
             GRANT_INDEX_MIGRATION,
+            PROPOSAL_MIGRATION,
+            PROPOSAL_INDEX_MIGRATION,
+            CAPTURE_CONSENT_MIGRATION,
             MCP,
             COLLECTOR,
             ONBOARDING_HTML,
@@ -64,6 +76,8 @@ def main() -> int:
         raise AssertionError("runtime API migration has unbalanced dollar quotes")
     if files[GRANT_APPROVAL_MIGRATION].count("$$") % 2:
         raise AssertionError("query-grant approval migration has unbalanced dollar quotes")
+    if files[PROPOSAL_MIGRATION].count("$$") % 2:
+        raise AssertionError("candidate proposal migration has unbalanced dollar quotes")
 
     for token in (
         "runtime_query_grant_requests_actor_idx",
@@ -131,11 +145,71 @@ def main() -> int:
         require(files[GRANT_APPROVAL_MIGRATION], token, GRANT_APPROVAL_MIGRATION)
 
     for token in (
+        "create table scaler.runtime_proposal_grant_requests",
+        "create table scaler.runtime_proposal_grant_confirmations",
+        "create table scaler.runtime_proposal_grant_finalizations",
+        "create table scaler.runtime_knowledge_proposal_intents",
+        "create table scaler.runtime_knowledge_proposals",
+        "create function public.scaler_request_proposal_grant",
+        "create function public.scaler_review_proposal_grant",
+        "create function public.scaler_confirm_proposal_grant",
+        "create function public.scaler_prepare_knowledge_proposal",
+        "create function public.scaler_finalize_knowledge_proposal",
+        "create function public.scaler_list_my_knowledge_proposals",
+        "proposal grant requester cannot approve their own grant",
+        "importance between 30 and 69",
+        "immutable MCP proposal payload must exist in private Storage",
+        "governance_status = 'candidate'",
+        "official_knowledge_changed', false",
+        "alter table scaler.runtime_knowledge_proposals enable row level security",
+        "grant execute on function public.scaler_prepare_knowledge_proposal",
+        "revoke all on function public.scaler_prepare_knowledge_proposal",
+    ):
+        require(files[PROPOSAL_MIGRATION], token, PROPOSAL_MIGRATION)
+
+    for token in (
+        "runtime_proposal_grant_requests_requester_idx",
+        "runtime_proposal_grant_requests_owner_idx",
+        "runtime_proposal_grant_confirmations_actor_idx",
+        "runtime_proposal_grant_finalizations_actor_idx",
+        "runtime_knowledge_proposal_intents_grant_idx",
+        "runtime_knowledge_proposals_grant_idx",
+    ):
+        require(files[PROPOSAL_INDEX_MIGRATION], token, PROPOSAL_INDEX_MIGRATION)
+
+    for token in (
+        "create table scaler.external_capture_authorizations",
+        "create table scaler.runtime_external_capture_events",
+        "create table scaler.runtime_knowledge_proposal_consents",
+        "visibility alone never authorizes ingestion",
+        "max_automated_governance_status = 'candidate'",
+        "importance_mode = 'bounded_reference'",
+        "sensitive_content_action = 'quarantine'",
+        "create function public.scaler_review_knowledge_proposal",
+        "create function public.scaler_consent_knowledge_proposal",
+        "proposal:item_owner_consent",
+        "from_status = 'candidate'",
+        "to_status = 'proposed'",
+        "official_knowledge_changed', false",
+        "alter table scaler.runtime_knowledge_proposal_consents enable row level security",
+        "grant execute on function public.scaler_review_knowledge_proposal(uuid)",
+        "grant execute on function public.scaler_consent_knowledge_proposal(uuid, text, text)",
+    ):
+        require(files[CAPTURE_CONSENT_MIGRATION], token, CAPTURE_CONSENT_MIGRATION)
+
+    for token in (
         'const MCP_PROTOCOL_VERSION = "2025-11-25"',
         'name: "search_approved_knowledge"',
         'name: "request_query_grant"',
         'name: "review_query_grant"',
         'name: "confirm_query_grant"',
+        'name: "request_proposal_grant"',
+        'name: "review_proposal_grant"',
+        'name: "confirm_proposal_grant"',
+        'name: "submit_knowledge_proposal"',
+        'name: "list_my_knowledge_proposals"',
+        'name: "review_knowledge_proposal"',
+        'name: "consent_knowledge_proposal"',
         "originAllowed(request)",
         "RESOURCE_METADATA_URL",
         '"WWW-Authenticate": bearerChallenge',
@@ -146,6 +220,17 @@ def main() -> int:
         '"scaler_request_query_grant"',
         '"scaler_review_query_grant"',
         '"scaler_confirm_query_grant"',
+        '"scaler_request_proposal_grant"',
+        '"scaler_review_proposal_grant"',
+        '"scaler_confirm_proposal_grant"',
+        '"scaler_prepare_knowledge_proposal"',
+        '"scaler_finalize_knowledge_proposal"',
+        '"scaler_list_my_knowledge_proposals"',
+        '"scaler_review_knowledge_proposal"',
+        '"scaler_consent_knowledge_proposal"',
+        'Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")',
+        '"content-type": "application/json"',
+        '"x-upsert": "false"',
         "readOnlyHint: true",
         "destructiveHint: false",
         "idempotentHint: true",

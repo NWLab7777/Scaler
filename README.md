@@ -1,9 +1,10 @@
 # Scaler
 ### For Onboarding
 Vernier 구성원이 하나의 청사진을 공유하기 위한 지식 그래프 서비스의
-PostgreSQL 거버넌스 코어입니다.
+PostgreSQL 거버넌스 코어입니다. 팀의 Codex·Claude 연결 절차와 후보 제출 규칙은
+[Scaler MCP 팀 사용 설명서](docs/team-mcp-guide.md)를 먼저 읽으세요.
 
-Scaler contains Vernier's schema-first private knowledge-control ledger, its acceptance harness, and the first controlled runtime adapters. Supabase-managed PostgreSQL remains authoritative for identities, provenance, state, policy, and artifact metadata. The `notion-collector` Edge Function can copy immutable snapshots only from the three allowlisted data sources beneath the AI Security `Database` root into the private `knowledge-artifacts-private` bucket and source ledger. The `scaler-mcp` Edge Function exposes four JWT-protected tools: one approved-current search and a request, review, and confirm workflow for a temporary query grant. UI, vector search, Discord, KakaoTalk, automatic knowledge extraction, and Notion mutation are not implemented.
+Scaler contains Vernier's schema-first private knowledge-control ledger, its acceptance harness, and the first controlled runtime adapters. Supabase-managed PostgreSQL remains authoritative for identities, provenance, state, policy, and artifact metadata. The `notion-collector` Edge Function can copy immutable snapshots only from the three allowlisted data sources beneath the AI Security `Database` root into the private `knowledge-artifacts-private` bucket and source ledger. The `scaler-mcp` Edge Function exposes approved-current retrieval, governed query-grant tools, and a separately governed candidate-proposal workflow for Codex and Claude. Candidate submission stores exact source bytes in private Storage before creating append-only provenance and can never promote official knowledge. UI, vector search, Discord, KakaoTalk, automatic knowledge extraction, and Notion mutation are not implemented.
 
 ## Reality boundary
 
@@ -17,6 +18,9 @@ The acceptance claims below describe database schemas, deterministic fixture dec
 - `scaler-mcp` implements the sessionless JSON-RPC subset needed for `initialize`, `ping`, `tools/list`, and `tools/call`. It publishes OAuth protected-resource metadata, validates Supabase bearer sessions, marks only search and review as read-only, accepts no anonymous request, and validates any supplied `Origin` against `SCALER_ALLOWED_ORIGINS`.
 - `notion-collector` never searches the workspace. It is fixed to root `3768d020-f54e-8067-940a-c6a23ea933a1` and data sources `3768d020-f54e-80b2-bb6d-000bcf0ec06f`, `3778d020-f54e-8011-a224-000be7c7d4db`, and `3a28d020-f54e-8038-8a44-000b7d4758e8`.
 - Notion snapshots become immutable `SourceRevision` records only. They are not claims, decisions, official knowledge, or Dreaming-authorized repair targets until later governed extraction and human approval.
+- Proposal writes require an independently approved `propose` grant. They are limited to importance `30–69` with confidentiality, legal-risk, edit-restriction, finance, and security-operation flags fixed to `false`. CEO and CTO owners require cross-review; all other human owners require one CEO or CTO and no requester may self-approve.
+- `submit_knowledge_proposal` uploads the exact canonical JSON to `knowledge-artifacts-private` before finalization, then creates an immutable source revision, source span, and candidate-only runtime proposal. A second, item-specific consent binds the owner session, complete review snapshot, and payload hash before moving that item to `proposed`. Neither step can change official knowledge.
+- External connector visibility is never ingestion consent. A connector needs an exact, human-governed scope and explicit capture marker. Unassessed content remains source-only or quarantined; only an approved low-risk scope may produce a provisional importance `30–49` candidate. No external connector write-back is implemented.
 
 Run the isolated runtime boundary acceptance with:
 
@@ -47,7 +51,7 @@ codex mcp login scaler --scopes email
 ```
 
 OAuth success proves authentication and transport only. `tools/list` can expose
-all four tools while `search_approved_knowledge` still fails closed until the
+all tools while `search_approved_knowledge` still fails closed until the
 Auth subject has a current human-actor binding and the actor has an active
 governed `approved_current` query grant. A request alone grants nothing, one
 approval grants nothing, and neither passwords nor bearer tokens belong in the
