@@ -67,9 +67,10 @@ Anthropic의 현재 custom connector 절차를 사용합니다.
 
 Scaler 서버가 업데이트된 뒤 Claude가 예전 도구 이름만 보이면 연결을 삭제하지 않습니다.
 `Settings` → `Connectors` → `Scaler` → `…` → `Refresh tool list`를 누른 뒤 새
-대화를 시작합니다. 현재 정상 목록은 읽기 전용 5개와 쓰기 6개이며,
+대화를 시작합니다. U02 Auth 경로 배포 후 정상 목록은 읽기 전용 7개와 쓰기 8개이며,
 `Review an exact candidate before consent`와 `Consent one exact candidate to proposed`가
-포함되어야 합니다. 두 항목이 없으면 서버 연결이 아니라 Claude의 도구 캐시가 오래된
+포함되어야 합니다. 대표 계정에는 `Review the exact U02 policy candidate`도 보여야
+합니다. 항목이 없으면 서버 연결이 아니라 Claude의 도구 캐시가 오래된
 상태입니다.
 
 Claude의 도구 권한은 기본 `승인 필요`로 유지합니다. 특히 후보 제출과 항목별 동의를
@@ -80,11 +81,33 @@ Claude의 connector는 Anthropic의 클라우드에서 Scaler로 접속합니다
 `localhost`를 등록하면 안 됩니다. connector를 제거한 뒤 다시 추가하면 OAuth도 다시
 확인합니다.
 
-## 5. 제안 권한 받기
+## 5. U02 보존·백업 정책 승인
+
+이 경로는 일반 지식 후보나 제안 권한과 분리된 대표 전용 경로입니다. 후보 ID는
+`e16ae96c-a53b-4fdf-9846-af726aa3528c`입니다.
+
+1. CEO가 `review_u02_policy_candidate(candidate_id)`를 호출해 전체 정책,
+   `candidate_payload_hash`, 보존 문서 SHA-256, 백업 문서 SHA-256을 확인합니다.
+2. CEO가 자신의 세션에서 `request_u02_policy_approval`을 호출합니다. 반드시 직전
+   검토 응답의 `candidate_payload_hash`를 입력합니다.
+3. CEO가 `review_u02_policy_approval(request_id)`을 다시 호출하고 같은 해시로
+   `confirm_u02_policy_approval(..., decision=approve, ...)`을 호출합니다.
+4. CTO가 자신의 별도 계정·OAuth 세션에서 같은 `request_id`를 검토하고 같은 해시로
+   승인합니다.
+5. 응답에서 `approvals_received=2`, `finalized=true`,
+   `official_policy_created=true`,
+   `u02_closure_evidence_created_by_this_workflow=false`,
+   `u02_closure_evidence_exists=false`인지 확인합니다.
+
+첫 승인, 채팅으로 전달한 “승인” 문구, 관리자 SQL, 같은 계정의 두 번째 호출은 대체
+증거가 아닙니다. 거절이나 1시간 만료 뒤에는 새 요청부터 시작해야 합니다. 두 번째
+승인이 성공해도 실제 DB·Storage 백업, 오프사이트 readback, U02 폐쇄는 아직 남습니다.
+
+## 6. 제안 권한 받기
 
 지식 제안은 2단계입니다. 요청만으로는 아무것도 쓸 수 없습니다.
 
-### 5.1 요청자
+### 6.1 요청자
 
 Codex 또는 Claude에 다음과 같이 요청합니다.
 
@@ -97,7 +120,7 @@ Scaler의 request_proposal_grant를 사용해 7일짜리 candidate-only 제안 �
 전달합니다. 기본 기간은 7일이며 허용 범위는 1~30일입니다. 승인 요청은 24시간 안에
 처리해야 합니다.
 
-### 5.2 승인자
+### 6.2 승인자
 
 승인자는 자신의 OAuth 세션에서 먼저 `review_proposal_grant(request_id)`를 호출합니다.
 다음 범위가 정확한지 확인한 뒤에만 `confirm_proposal_grant`를 호출합니다.
@@ -129,7 +152,7 @@ review_proposal_grant로 요청 ID를 먼저 확인해줘. 범위가 candidate_o
 사유는 "이번 운영 주기의 저위험 후보 제출 범위를 검토함"으로 기록해줘.
 ```
 
-## 6. 후보 지식 제출
+## 7. 후보 지식 제출
 
 `submit_knowledge_proposal`은 private Storage에 정확한 원문 JSON을 먼저 저장한 뒤,
 동일 해시의 `SourceRevision`과 `SourceSpan`을 만들고 `candidate`를 생성합니다. 성공
@@ -177,7 +200,7 @@ Plan A를 kind=plan, section_slug=blueprint로 제출해줘. 현재 검증 가�
 확인합니다. 이 단계는 사용자와 에이전트가 정리한 내용을 원문이 보존된 후보로 저장할
 뿐이며, 제안 검토 또는 공식 승격을 뜻하지 않습니다.
 
-## 7. 항목별 동의로 candidate를 proposed로 전환
+## 8. 항목별 동의로 candidate를 proposed로 전환
 
 에이전트는 후보를 만든 뒤 곧바로 전환하면 안 됩니다. 먼저
 `review_knowledge_proposal(proposal_id)`를 호출하고 다음 내용을 사용자에게 그대로
@@ -199,7 +222,7 @@ Plan A를 kind=plan, section_slug=blueprint로 제출해줘. 현재 검증 가�
 `proposed`도 공식 지식이 아닙니다. 공식 청사진으로 승격하려면 향후 별도의 인간 검토와
 대표·도메인 승인 절차를 거쳐야 하며, 현재 MCP에는 그 도구가 없습니다.
 
-## 8. 외부 앱에서 들어오는 정보
+## 9. 외부 앱에서 들어오는 정보
 
 Notion, Discord, Figma, GitHub에서 팀원과 에이전트가 내용을 볼 수 있다는 사실만으로는
 Scaler 수집을 승인한 것이 아닙니다. 각 연결은 다음 두 조건을 모두 충족해야 합니다.
@@ -221,7 +244,7 @@ Scaler 수집을 승인한 것이 아닙니다. 각 연결은 다음 두 조건�
 현재 코드는 이 경계를 강제하는 데이터 계약까지만 제공하며 Discord·Figma·GitHub
 수집기는 아직 배포하지 않았습니다. Notion은 계속 읽기 전용이고 수정하지 않습니다.
 
-## 9. 이 도구로 제출하면 안 되는 것
+## 10. 이 도구로 제출하면 안 되는 것
 
 일반 후보 도구는 다음 데이터를 받을 수 없도록 제한되어 있습니다.
 
@@ -239,7 +262,7 @@ MCP에는 공식 지식 승인 도구가 없습니다. 후보를 공식 청사�
 공식 보안 지식으로 승격하는 작업은 계속 인간 검토와 별도 거버넌스 전환을 요구합니다.
 Notion은 읽기 전용 원본이며 이 MCP는 Notion을 수정하지 않습니다.
 
-## 10. 문제 발생 시
+## 11. 문제 발생 시
 
 | 증상 | 확인할 것 |
 | --- | --- |
@@ -251,12 +274,14 @@ Notion은 읽기 전용 원본이며 이 MCP는 Notion을 수정하지 않습니
 | Storage 오류 | 재시도하지 말고 운영 담당자에게 intent ID와 시간만 전달; 토큰이나 원문 비밀은 전달하지 않음 |
 | Claude에서 도구가 안 보임 | 대화의 connector 목록에서 Scaler가 켜졌는지 확인하고 도구 목록을 새로 고침 |
 | Claude가 구형 도구만 표시 | Scaler 커넥터 세부 화면의 `도구 목록 새로 고침` 후 새 대화 시작; 연결 해제는 불필요 |
+| U02 candidate hash 오류 | 새로 검토한 응답의 `candidate_payload_hash`를 복사하고 기존 요청과 섞지 않음 |
+| U02 승인 창 만료 | 기존 요청을 재사용하지 말고 CEO가 새 요청 생성 |
 
 계정 또는 장치가 의심되면 즉시 Codex/Claude의 Scaler 연결을 제거하고 Supabase Auth
 세션을 철회합니다. 현재 proposal grant 자체는 append-only이며 기간 만료 전 직접
 변경하지 않습니다. 세션 철회가 즉시 사용을 차단합니다.
 
-## 11. 운영 확인 체크리스트
+## 12. 운영 확인 체크리스트
 
 - [ ] 내 Auth 계정으로 OAuth를 승인했다.
 - [ ] `list_my_knowledge_proposals`가 내 Actor 기준으로 응답한다.
@@ -269,6 +294,8 @@ Notion은 읽기 전용 원본이며 이 MCP는 Notion을 수정하지 않습니
 - [ ] 동의할 때 검토한 exact payload hash와 호출 인자가 일치한다.
 - [ ] `proposed` 역시 공식 지식이 아님을 확인했다.
 - [ ] 공식 지식 승격을 AI에게 요청하지 않았다.
+- [ ] U02 승인 시 CEO와 CTO가 별도 Auth 세션에서 동일 candidate hash를 확인했다.
+- [ ] U02 정책 생성과 실제 백업·폐쇄 증거를 혼동하지 않았다.
 - [ ] Notion을 수정하지 않았다.
 
 Anthropic의 custom connector 설정 기준은 [Get started with custom connectors using remote MCP](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp),

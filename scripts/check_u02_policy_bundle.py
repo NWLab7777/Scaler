@@ -15,6 +15,10 @@ MIGRATION_PATH = (
     ROOT
     / "supabase/migrations/20260728031122_bind_u02_policy_approval_payloads.sql"
 )
+AUTH_MIGRATION_PATH = (
+    ROOT
+    / "supabase/migrations/20260728034020_u02_authenticated_policy_approval.sql"
+)
 ENV_EXAMPLE_PATH = ROOT / "ops/mac-studio/env.example"
 
 CEO_ID = "00000000-0000-0000-0000-000000000001"
@@ -41,6 +45,7 @@ def main() -> int:
     bundle = json.loads(BUNDLE_PATH.read_text(encoding="utf-8"))
     document = DOCUMENT_PATH.read_text(encoding="utf-8")
     migration = MIGRATION_PATH.read_text(encoding="utf-8")
+    auth_migration = AUTH_MIGRATION_PATH.read_text(encoding="utf-8")
     env_example = ENV_EXAMPLE_PATH.read_text(encoding="utf-8")
 
     require(bundle["schema_version"] == "scaler.u02.policy-bundle.v1", "schema version drifted")
@@ -137,6 +142,18 @@ def main() -> int:
         "from public, anon, authenticated, service_role",
     ):
         require(token in migration, f"approval binding migration is missing {token!r}")
+    for token in (
+        bundle["bundle_id"],
+        retention_hash,
+        backup_hash,
+        "scaler_review_u02_policy_candidate",
+        "scaler_request_u02_policy_approval",
+        "scaler_confirm_u02_policy_approval",
+        "distinct active Supabase Auth sessions",
+        "u02_closure_evidence_created_by_this_workflow', false",
+        "u02_closure_evidence_exists', exists",
+    ):
+        require(token in auth_migration, f"Auth approval migration is missing {token!r}")
     for token in (
         retention_hash,
         backup_hash,

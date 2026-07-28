@@ -68,13 +68,21 @@ Storage 백업과 오프사이트 불변 사본은 선택 사항이 아니다.
 ## 승인 및 실행 순서
 
 1. `python3 scripts/check_u02_policy_bundle.py`가 PASS인지 확인한다.
-2. CEO와 CTO가 canonical JSON, 두 SHA-256, 두 승인 대상을 확인한다.
-3. 각자 별도의 실제 Supabase Auth 세션에서 승인한다.
-4. 두 승인 뒤에만 `governance_transitions`, `approval_votes`, 정책 버전 및
+2. CEO가 자신의 MCP 세션에서 `review_u02_policy_candidate`를 호출하고 반환된
+   전체 정책과 `candidate_payload_hash`, 두 문서 SHA-256, 두 승인 대상을 확인한다.
+3. CEO가 그 `candidate_payload_hash`를 그대로 넣어
+   `request_u02_policy_approval`을 호출한다. 요청 유효시간은 1시간이다.
+4. CEO는 `review_u02_policy_approval`로 요청을 다시 확인한 뒤 자신의 실제 Auth
+   세션에서 `confirm_u02_policy_approval(..., approve, candidate_payload_hash, ...)`을
+   호출한다. 첫 승인만으로는 정책이 생성되지 않는다.
+5. CTO가 별도의 실제 Auth 사용자·세션에서 같은 요청을 검토하고 같은
+   `candidate_payload_hash`로 승인한다. 해시 불일치, 세션 만료, 같은 Actor의 중복
+   승인은 실패한다.
+6. 두 승인 뒤에만 `governance_transitions`, `approval_votes`, 정책 버전 및
    여섯 retention rule을 원장에 기록한다.
-5. Mac Studio의 `./scripts/ops/preflight.sh backup`이 `ready`가 된 뒤에만
+7. Mac Studio의 `./scripts/ops/preflight.sh backup`이 `ready`가 된 뒤에만
    첫 실제 백업을 실행한다.
-6. 성공한 DB·Storage·오프사이트 readback 결과만 후보 증거로 기록하고,
+8. 성공한 DB·Storage·오프사이트 readback 결과만 후보 증거로 기록하고,
    CEO 또는 CTO가 검토한 뒤 U02 폐쇄 여부를 판단한다.
 
 정책 승인은 실제 백업 성공이나 U02 폐쇄를 뜻하지 않는다. 백업 실행 전

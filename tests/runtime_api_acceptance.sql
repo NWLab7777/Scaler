@@ -9,6 +9,10 @@ begin
      or has_function_privilege('anon', 'public.scaler_request_query_grant(text)', 'EXECUTE')
      or has_function_privilege('anon', 'public.scaler_review_query_grant(uuid)', 'EXECUTE')
      or has_function_privilege('anon', 'public.scaler_confirm_query_grant(uuid, text, text)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.scaler_review_u02_policy_candidate(uuid)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.scaler_request_u02_policy_approval(uuid, text, text)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.scaler_review_u02_policy_approval(uuid)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.scaler_confirm_u02_policy_approval(uuid, text, text, text)', 'EXECUTE')
      or has_function_privilege('anon', 'public.scaler_request_proposal_grant(integer, text)', 'EXECUTE')
      or has_function_privilege('anon', 'public.scaler_review_proposal_grant(uuid)', 'EXECUTE')
      or has_function_privilege('anon', 'public.scaler_confirm_proposal_grant(uuid, text, text)', 'EXECUTE')
@@ -30,6 +34,10 @@ begin
      or not has_function_privilege('authenticated', 'public.scaler_request_query_grant(text)', 'EXECUTE')
      or not has_function_privilege('authenticated', 'public.scaler_review_query_grant(uuid)', 'EXECUTE')
      or not has_function_privilege('authenticated', 'public.scaler_confirm_query_grant(uuid, text, text)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.scaler_review_u02_policy_candidate(uuid)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.scaler_request_u02_policy_approval(uuid, text, text)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.scaler_review_u02_policy_approval(uuid)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.scaler_confirm_u02_policy_approval(uuid, text, text, text)', 'EXECUTE')
      or not has_function_privilege('authenticated', 'public.scaler_request_proposal_grant(integer, text)', 'EXECUTE')
      or not has_function_privilege('authenticated', 'public.scaler_review_proposal_grant(uuid)', 'EXECUTE')
      or not has_function_privilege('authenticated', 'public.scaler_confirm_proposal_grant(uuid, text, text)', 'EXECUTE')
@@ -51,6 +59,10 @@ begin
      or has_function_privilege('service_role', 'public.scaler_request_query_grant(text)', 'EXECUTE')
      or has_function_privilege('service_role', 'public.scaler_review_query_grant(uuid)', 'EXECUTE')
      or has_function_privilege('service_role', 'public.scaler_confirm_query_grant(uuid, text, text)', 'EXECUTE')
+     or has_function_privilege('service_role', 'public.scaler_review_u02_policy_candidate(uuid)', 'EXECUTE')
+     or has_function_privilege('service_role', 'public.scaler_request_u02_policy_approval(uuid, text, text)', 'EXECUTE')
+     or has_function_privilege('service_role', 'public.scaler_review_u02_policy_approval(uuid)', 'EXECUTE')
+     or has_function_privilege('service_role', 'public.scaler_confirm_u02_policy_approval(uuid, text, text, text)', 'EXECUTE')
      or has_function_privilege('service_role', 'public.scaler_request_proposal_grant(integer, text)', 'EXECUTE')
      or has_function_privilege('service_role', 'public.scaler_review_proposal_grant(uuid)', 'EXECUTE')
      or has_function_privilege('service_role', 'public.scaler_confirm_proposal_grant(uuid, text, text)', 'EXECUTE')
@@ -117,6 +129,124 @@ insert into scaler.actor_auth_bindings values
    repeat('3', 64), 'Acceptance security binding.');
 
 select set_config('scaler.acceptance_actor_binding_mode', 'enforce', false);
+
+do $$
+declare
+  candidate_state jsonb;
+  request_state jsonb;
+  ceo_state jsonb;
+  cto_review_state jsonb;
+  cto_state jsonb;
+  candidate_id uuid := 'e16ae96c-a53b-4fdf-9846-af726aa3528c'::uuid;
+  request_id uuid;
+  candidate_hash text;
+  retention_transition_id uuid;
+  storage_transition_id uuid;
+begin
+  perform set_config('request.jwt.claims',
+    '{"role":"authenticated","sub":"e6000000-0000-0000-0000-000000000002","session_id":"e6050000-0000-0000-0000-000000000002"}', false);
+  begin
+    perform public.scaler_request_u02_policy_approval(
+      candidate_id, repeat('0', 64), 'CTO must not initiate CEO-owned U02 policy approval.'
+    );
+    raise exception 'CTO unexpectedly initiated U02 policy approval';
+  exception when insufficient_privilege then null;
+  end;
+
+  perform set_config('request.jwt.claims',
+    '{"role":"authenticated","sub":"e6000000-0000-0000-0000-000000000001","session_id":"e6050000-0000-0000-0000-000000000001"}', false);
+  candidate_state := public.scaler_review_u02_policy_candidate(candidate_id);
+  candidate_hash := candidate_state ->> 'candidate_payload_hash';
+  if candidate_state ->> 'governance_status' <> 'candidate'
+     or (candidate_state ->> 'official_policy')::boolean
+     or candidate_state #>> '{retention_policy,document_sha256}' <>
+       '34f4fb07ea74d73bcb0148f2f86a36e378ffb35814888935733dd99ce39956fb'
+     or candidate_state #>> '{storage_backup_policy,document_sha256}' <>
+       '0cb48e1997e6624774fa78799c6559e4374673b382c0744fba17532781de5573' then
+    raise exception 'CEO candidate review did not return the complete exact-hash bundle';
+  end if;
+  begin
+    perform public.scaler_request_u02_policy_approval(
+      candidate_id, repeat('0', 64), 'A mismatched candidate hash must fail.'
+    );
+    raise exception 'mismatched U02 candidate hash unexpectedly created a request';
+  exception when data_exception then null;
+  end;
+
+  request_state := public.scaler_request_u02_policy_approval(
+    candidate_id,
+    candidate_hash,
+    'CEO requests distinct Auth approval for the exact U02 retention and Storage backup candidate.'
+  );
+  request_id := (request_state ->> 'request_id')::uuid;
+  retention_transition_id := (request_state ->> 'retention_transition_id')::uuid;
+  storage_transition_id := (request_state ->> 'storage_backup_transition_id')::uuid;
+  if (request_state ->> 'approvals_received')::integer <> 0
+     or (request_state ->> 'finalized')::boolean
+     or (request_state ->> 'official_policy_created')::boolean
+     or (request_state ->> 'u02_closure_evidence_created_by_this_workflow')::boolean
+     or (request_state ->> 'u02_closure_evidence_exists')::boolean then
+    raise exception 'U02 request did not remain candidate-only and pending';
+  end if;
+  ceo_state := public.scaler_confirm_u02_policy_approval(
+    request_id,
+    'approve',
+    candidate_hash,
+    'CEO approves the exact reviewed U02 candidate from the active CEO session.'
+  );
+  if ceo_state ->> 'caller_decision' <> 'approve'
+     or (ceo_state ->> 'approvals_received')::integer <> 1
+     or (ceo_state ->> 'finalized')::boolean then
+    raise exception 'first U02 approval unexpectedly materialized policy';
+  end if;
+
+  perform set_config('request.jwt.claims',
+    '{"role":"authenticated","sub":"e6000000-0000-0000-0000-000000000002","session_id":"e6050000-0000-0000-0000-000000000002"}', false);
+  cto_review_state := public.scaler_review_u02_policy_approval(request_id);
+  if cto_review_state ->> 'caller_role' <> 'cto'
+     or cto_review_state ->> 'candidate_payload_hash' <> candidate_hash
+     or cto_review_state #>> '{policy_bundle,retention_policy,document_sha256}' <>
+       '34f4fb07ea74d73bcb0148f2f86a36e378ffb35814888935733dd99ce39956fb' then
+    raise exception 'CTO did not review the exact CEO-requested U02 payload';
+  end if;
+  begin
+    perform public.scaler_confirm_u02_policy_approval(
+      request_id, 'approve', repeat('f', 64), 'Wrong hash must fail.'
+    );
+    raise exception 'CTO mismatched U02 hash unexpectedly received approval';
+  exception when data_exception then null;
+  end;
+  cto_state := public.scaler_confirm_u02_policy_approval(
+    request_id,
+    'approve',
+    candidate_hash,
+    'CTO independently approves the same exact U02 candidate from the active CTO session.'
+  );
+  if (cto_state ->> 'approvals_received')::integer <> 2
+     or not (cto_state ->> 'finalized')::boolean
+     or not (cto_state ->> 'official_policy_created')::boolean
+     or (cto_state ->> 'u02_closure_evidence_created_by_this_workflow')::boolean
+     or (cto_state ->> 'u02_closure_evidence_exists')::boolean
+     or (select count(*) from scaler.u02_policy_approval_confirmations
+         where u02_policy_approval_request_id = request_id) <> 2
+     or (select count(*) from scaler.u02_policy_approval_vote_links link
+         join scaler.approval_votes vote using (approval_vote_id)
+         where vote.transition_id in (retention_transition_id, storage_transition_id)) <> 4
+     or (select count(*) from scaler.retention_policy_versions
+         where retention_policy_version_id =
+           '789522cd-ea1e-42e7-b510-88760111cb66'::uuid) <> 1
+     or (select count(*) from scaler.retention_rules
+         where retention_policy_version_id =
+           '789522cd-ea1e-42e7-b510-88760111cb66'::uuid) <> 6
+     or (select count(*) from scaler.storage_backup_policy_versions
+         where storage_backup_policy_version_id =
+           'd2eb83e2-be5f-42e7-87e2-7625f349247d'::uuid) <> 1
+     or (select count(*) from scaler.storage_backup_runs) <> 0
+     or (select count(*) from scaler.u02_closure_evidence) <> 0 then
+    raise exception 'second U02 approval did not atomically create only the exact policies';
+  end if;
+end;
+$$;
 
 do $$
 declare
@@ -368,6 +498,13 @@ begin
   begin
     perform public.scaler_request_query_grant('A logged-out session must not create a grant request.');
     raise exception 'logged-out session unexpectedly requested a query grant';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.scaler_review_u02_policy_candidate(
+      'e16ae96c-a53b-4fdf-9846-af726aa3528c'::uuid
+    );
+    raise exception 'logged-out session unexpectedly reviewed a U02 candidate';
   exception when insufficient_privilege then null;
   end;
   begin

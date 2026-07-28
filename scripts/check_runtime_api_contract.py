@@ -30,6 +30,9 @@ PROPOSAL_EXPORT_MIGRATION = (
 PROPOSAL_ACL_MIGRATION = (
     ROOT / "supabase/migrations/20260727054912_harden_runtime_proposal_internal_acl.sql"
 )
+U02_AUTH_MIGRATION = (
+    ROOT / "supabase/migrations/20260728034020_u02_authenticated_policy_approval.sql"
+)
 MCP = ROOT / "supabase/functions/scaler-mcp/index.ts"
 COLLECTOR = ROOT / "supabase/functions/notion-collector/index.ts"
 ONBOARDING_HTML = ROOT / "apps/scaler-auth-onboarding/index.html"
@@ -69,6 +72,7 @@ def main() -> int:
             CAPTURE_CONSENT_MIGRATION,
             PROPOSAL_EXPORT_MIGRATION,
             PROPOSAL_ACL_MIGRATION,
+            U02_AUTH_MIGRATION,
             MCP,
             COLLECTOR,
             ONBOARDING_HTML,
@@ -92,6 +96,8 @@ def main() -> int:
         raise AssertionError("query-grant approval migration has unbalanced dollar quotes")
     if files[PROPOSAL_MIGRATION].count("$$") % 2:
         raise AssertionError("candidate proposal migration has unbalanced dollar quotes")
+    if files[U02_AUTH_MIGRATION].count("$$") % 2:
+        raise AssertionError("U02 Auth approval migration has unbalanced dollar quotes")
 
     for token in (
         "runtime_query_grant_requests_actor_idx",
@@ -234,11 +240,36 @@ def main() -> int:
         require(files[PROPOSAL_ACL_MIGRATION], token, PROPOSAL_ACL_MIGRATION)
 
     for token in (
+        "create table scaler.u02_policy_candidates",
+        "create table scaler.u02_policy_approval_requests",
+        "create table scaler.u02_policy_approval_confirmations",
+        "create table scaler.u02_policy_approval_vote_links",
+        "create table scaler.u02_policy_approval_finalizations",
+        "candidate registration is not approval or U02 closure evidence",
+        "unique (u02_policy_approval_request_id, auth_session_id)",
+        "create function public.scaler_review_u02_policy_candidate",
+        "create function public.scaler_request_u02_policy_approval",
+        "create function public.scaler_review_u02_policy_approval",
+        "create function public.scaler_confirm_u02_policy_approval",
+        "only the authenticated CEO may request U02 policy approval",
+        "U02 policy approval requires two timely representative approvals",
+        "u02_closure_evidence_created_by_this_workflow', false",
+        "u02_closure_evidence_exists', exists",
+        "grant execute on function public.scaler_confirm_u02_policy_approval",
+        "from public, anon, service_role",
+    ):
+        require(files[U02_AUTH_MIGRATION], token, U02_AUTH_MIGRATION)
+
+    for token in (
         'const MCP_PROTOCOL_VERSION = "2025-11-25"',
         'name: "search_approved_knowledge"',
         'name: "request_query_grant"',
         'name: "review_query_grant"',
         'name: "confirm_query_grant"',
+        'name: "review_u02_policy_candidate"',
+        'name: "request_u02_policy_approval"',
+        'name: "review_u02_policy_approval"',
+        'name: "confirm_u02_policy_approval"',
         'name: "request_proposal_grant"',
         'name: "review_proposal_grant"',
         'name: "confirm_proposal_grant"',
@@ -256,6 +287,10 @@ def main() -> int:
         '"scaler_request_query_grant"',
         '"scaler_review_query_grant"',
         '"scaler_confirm_query_grant"',
+        '"scaler_review_u02_policy_candidate"',
+        '"scaler_request_u02_policy_approval"',
+        '"scaler_review_u02_policy_approval"',
+        '"scaler_confirm_u02_policy_approval"',
         '"scaler_request_proposal_grant"',
         '"scaler_review_proposal_grant"',
         '"scaler_confirm_proposal_grant"',

@@ -22,6 +22,7 @@ ATTESTATION_BINDING_MIGRATION = ROOT / "supabase/migrations/20260726064456_attes
 ATTESTATION_TIMESTAMP_MIGRATION = ROOT / "supabase/migrations/20260726064457_attestation_timestamp_canonicalization.sql"
 AUDIT_REMEDIATION_MIGRATION = ROOT / "supabase/migrations/20260726092240_audit_remediation_deploy.sql"
 U02_POLICY_BINDING_MIGRATION = ROOT / "supabase/migrations/20260728031122_bind_u02_policy_approval_payloads.sql"
+U02_AUTH_MIGRATION = ROOT / "supabase/migrations/20260728034020_u02_authenticated_policy_approval.sql"
 ACCEPTANCE = ROOT / "tests/runtime_governance_acceptance.sql"
 PRODUCTION_BOOTSTRAP = ROOT / "supabase/seed_production_bootstrap.sql"
 EVIDENCE_SEED = ROOT / "supabase/seed_runtime_governance_evidence.sql"
@@ -58,6 +59,7 @@ def main() -> int:
         ATTESTATION_TIMESTAMP_MIGRATION,
         AUDIT_REMEDIATION_MIGRATION,
         U02_POLICY_BINDING_MIGRATION,
+        U02_AUTH_MIGRATION,
         ACCEPTANCE,
         PRODUCTION_BOOTSTRAP,
         EVIDENCE_SEED,
@@ -79,6 +81,7 @@ def main() -> int:
         ATTESTATION_TIMESTAMP_MIGRATION,
         AUDIT_REMEDIATION_MIGRATION,
         U02_POLICY_BINDING_MIGRATION,
+        U02_AUTH_MIGRATION,
         ACCEPTANCE,
     ):
         if files[source].count("$$") % 2:
@@ -96,6 +99,23 @@ def main() -> int:
             token,
             U02_POLICY_BINDING_MIGRATION,
         )
+
+    for token in (
+        "create table scaler.u02_policy_candidates",
+        "create table scaler.u02_policy_approval_confirmations",
+        "create table scaler.u02_policy_approval_finalizations",
+        "create or replace function scaler.validate_authenticated_approval_vote",
+        "create or replace function scaler.validate_retention_policy_version",
+        "create or replace function scaler.validate_storage_backup_policy_version",
+        "create function scaler.validate_u02_retention_rule",
+        "distinct active Supabase Auth sessions",
+        "u02_policy_approval_vote_links_vote_fk",
+        "u02_closure_evidence_created_by_this_workflow', false",
+        "u02_closure_evidence_exists', exists",
+        "current_database() = 'scaler_acceptance'",
+        "pg_catalog.pg_has_role(session_user, 'pg_database_owner', 'member')",
+    ):
+        require(files[U02_AUTH_MIGRATION], token, U02_AUTH_MIGRATION)
 
     for token in (
         "create function scaler.governed_transition_approved",

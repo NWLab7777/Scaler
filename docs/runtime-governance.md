@@ -45,6 +45,13 @@ No witness anchor is created by a seed. Creating the table and validation path i
 
 ## U02 retention and backup
 
+The registered v1 candidate is reviewed and approved through the Scaler MCP Auth path,
+not by direct `approval_votes` inserts. Only the bound CEO can open the one-hour request.
+The bound CEO and CTO must independently confirm the same candidate payload hash from
+distinct active Supabase Auth sessions. The second approval atomically creates the two
+policy transitions, four linked votes, both policy versions, and six retention rules.
+This finalization creates neither a `storage_backup_runs` row nor U02 closure evidence.
+
 U02 remains open until all of the following are observed in the deployed ledger:
 
 1. The CEO owns a `RetentionPolicy` transition approved by both CEO and CTO.

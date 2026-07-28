@@ -181,7 +181,8 @@ async function submitKnowledgeProposal(
     return {
       ok: false,
       status: 500,
-      message: "proposal preparation returned invalid immutable payload metadata",
+      message:
+        "proposal preparation returned invalid immutable payload metadata",
     };
   }
 
@@ -230,6 +231,10 @@ function validUuid(value: unknown): value is string {
   return typeof value === "string" &&
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
       .test(value);
+}
+
+function validSha256(value: unknown): value is string {
+  return typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
 }
 
 function runtimeRpcResponse(
@@ -289,9 +294,9 @@ Deno.serve(async (request: Request) => {
           capabilities: { tools: { listChanged: false } },
           serverInfo: {
             name: "vernier-scaler",
-            version: "0.3.0",
+            version: "0.4.0",
             description:
-              "Approved-current Vernier retrieval and governed candidate proposals",
+              "Approved-current Vernier retrieval, governed candidates, and Auth-bound policy approvals",
             websiteUrl: MCP_RESOURCE_URL,
           },
         },
@@ -393,6 +398,106 @@ Deno.serve(async (request: Request) => {
                 rationale: { type: "string", minLength: 1, maxLength: 1000 },
               },
               required: ["request_id", "decision", "rationale"],
+              additionalProperties: false,
+            },
+          },
+          {
+            name: "review_u02_policy_candidate",
+            title: "Review the exact U02 policy candidate",
+            description:
+              "Returns the complete retention and Storage-backup candidate, its exact payload hash, and both document hashes. This does not approve or create official policy.",
+            annotations: {
+              readOnlyHint: true,
+              destructiveHint: false,
+              idempotentHint: true,
+              openWorldHint: false,
+            },
+            inputSchema: {
+              type: "object",
+              properties: {
+                candidate_id: { type: "string", format: "uuid" },
+              },
+              required: ["candidate_id"],
+              additionalProperties: false,
+            },
+          },
+          {
+            name: "request_u02_policy_approval",
+            title: "Request U02 policy approval",
+            description:
+              "CEO-only request for the exact reviewed U02 candidate. No policy is created until CEO and CTO independently confirm the same hash from active bound Auth sessions.",
+            annotations: {
+              readOnlyHint: false,
+              destructiveHint: false,
+              idempotentHint: false,
+              openWorldHint: false,
+            },
+            inputSchema: {
+              type: "object",
+              properties: {
+                candidate_id: { type: "string", format: "uuid" },
+                expected_candidate_payload_hash: {
+                  type: "string",
+                  pattern: "^[0-9a-f]{64}$",
+                },
+                rationale: { type: "string", minLength: 1, maxLength: 1000 },
+              },
+              required: [
+                "candidate_id",
+                "expected_candidate_payload_hash",
+                "rationale",
+              ],
+              additionalProperties: false,
+            },
+          },
+          {
+            name: "review_u02_policy_approval",
+            title: "Review a U02 policy approval request",
+            description:
+              "Returns the full bound candidate, request hash, approval deadline, and current CEO/CTO decision state without changing policy state.",
+            annotations: {
+              readOnlyHint: true,
+              destructiveHint: false,
+              idempotentHint: true,
+              openWorldHint: false,
+            },
+            inputSchema: {
+              type: "object",
+              properties: {
+                request_id: { type: "string", format: "uuid" },
+              },
+              required: ["request_id"],
+              additionalProperties: false,
+            },
+          },
+          {
+            name: "confirm_u02_policy_approval",
+            title: "Approve or reject the exact U02 policy candidate",
+            description:
+              "Appends the current CEO or CTO Auth decision for the exact candidate hash. The second approval atomically creates both policies, but never backup or U02 closure evidence.",
+            annotations: {
+              readOnlyHint: false,
+              destructiveHint: false,
+              idempotentHint: false,
+              openWorldHint: false,
+            },
+            inputSchema: {
+              type: "object",
+              properties: {
+                request_id: { type: "string", format: "uuid" },
+                decision: { type: "string", enum: ["approve", "reject"] },
+                expected_candidate_payload_hash: {
+                  type: "string",
+                  pattern: "^[0-9a-f]{64}$",
+                },
+                rationale: { type: "string", minLength: 1, maxLength: 1000 },
+              },
+              required: [
+                "request_id",
+                "decision",
+                "expected_candidate_payload_hash",
+                "rationale",
+              ],
               additionalProperties: false,
             },
           },
@@ -680,10 +785,103 @@ Deno.serve(async (request: Request) => {
         }),
       );
     }
+    if (params.name === "review_u02_policy_candidate") {
+      if (!validUuid(args.candidate_id)) {
+        return rpcError(message.id, -32602, "candidate_id must be a UUID");
+      }
+      return runtimeRpcResponse(
+        message.id,
+        await callRuntimeRpc(request, "scaler_review_u02_policy_candidate", {
+          p_candidate_id: args.candidate_id,
+        }),
+      );
+    }
+    if (params.name === "request_u02_policy_approval") {
+      if (!validUuid(args.candidate_id)) {
+        return rpcError(message.id, -32602, "candidate_id must be a UUID");
+      }
+      if (!validSha256(args.expected_candidate_payload_hash)) {
+        return rpcError(
+          message.id,
+          -32602,
+          "expected_candidate_payload_hash must be a lowercase SHA-256",
+        );
+      }
+      if (
+        typeof args.rationale !== "string" ||
+        args.rationale.trim().length < 1 || args.rationale.length > 1000
+      ) {
+        return rpcError(
+          message.id,
+          -32602,
+          "rationale must contain 1 to 1000 characters",
+        );
+      }
+      return runtimeRpcResponse(
+        message.id,
+        await callRuntimeRpc(request, "scaler_request_u02_policy_approval", {
+          p_candidate_id: args.candidate_id,
+          p_expected_candidate_payload_hash:
+            args.expected_candidate_payload_hash,
+          p_rationale: args.rationale,
+        }),
+      );
+    }
+    if (params.name === "review_u02_policy_approval") {
+      if (!validUuid(args.request_id)) {
+        return rpcError(message.id, -32602, "request_id must be a UUID");
+      }
+      return runtimeRpcResponse(
+        message.id,
+        await callRuntimeRpc(request, "scaler_review_u02_policy_approval", {
+          p_request_id: args.request_id,
+        }),
+      );
+    }
+    if (params.name === "confirm_u02_policy_approval") {
+      if (!validUuid(args.request_id)) {
+        return rpcError(message.id, -32602, "request_id must be a UUID");
+      }
+      if (args.decision !== "approve" && args.decision !== "reject") {
+        return rpcError(
+          message.id,
+          -32602,
+          "decision must be approve or reject",
+        );
+      }
+      if (!validSha256(args.expected_candidate_payload_hash)) {
+        return rpcError(
+          message.id,
+          -32602,
+          "expected_candidate_payload_hash must be a lowercase SHA-256",
+        );
+      }
+      if (
+        typeof args.rationale !== "string" ||
+        args.rationale.trim().length < 1 || args.rationale.length > 1000
+      ) {
+        return rpcError(
+          message.id,
+          -32602,
+          "rationale must contain 1 to 1000 characters",
+        );
+      }
+      return runtimeRpcResponse(
+        message.id,
+        await callRuntimeRpc(request, "scaler_confirm_u02_policy_approval", {
+          p_request_id: args.request_id,
+          p_decision: args.decision,
+          p_expected_candidate_payload_hash:
+            args.expected_candidate_payload_hash,
+          p_rationale: args.rationale,
+        }),
+      );
+    }
     if (params.name === "request_proposal_grant") {
       if (
         args.duration_days !== undefined &&
-        (!Number.isInteger(args.duration_days) || Number(args.duration_days) < 1 ||
+        (!Number.isInteger(args.duration_days) ||
+          Number(args.duration_days) < 1 ||
           Number(args.duration_days) > 30)
       ) {
         return rpcError(
@@ -768,7 +966,10 @@ Deno.serve(async (request: Request) => {
         "inferred",
         "disputed",
       ]);
-      if (typeof args.proposal_kind !== "string" || !allowedKinds.has(args.proposal_kind)) {
+      if (
+        typeof args.proposal_kind !== "string" ||
+        !allowedKinds.has(args.proposal_kind)
+      ) {
         return rpcError(message.id, -32602, "proposal_kind is unsupported");
       }
       if (
@@ -781,13 +982,21 @@ Deno.serve(async (request: Request) => {
         typeof args.title !== "string" || args.title.trim().length < 1 ||
         args.title.length > 300
       ) {
-        return rpcError(message.id, -32602, "title must contain 1 to 300 characters");
+        return rpcError(
+          message.id,
+          -32602,
+          "title must contain 1 to 300 characters",
+        );
       }
       if (
         typeof args.content !== "string" || args.content.trim().length < 1 ||
         args.content.length > 30000
       ) {
-        return rpcError(message.id, -32602, "content must contain 1 to 30000 characters");
+        return rpcError(
+          message.id,
+          -32602,
+          "content must contain 1 to 30000 characters",
+        );
       }
       if (
         args.epistemic_status !== undefined &&
@@ -801,13 +1010,21 @@ Deno.serve(async (request: Request) => {
         (!Number.isInteger(args.importance) || Number(args.importance) < 30 ||
           Number(args.importance) > 69)
       ) {
-        return rpcError(message.id, -32602, "importance must be an integer from 30 to 69");
+        return rpcError(
+          message.id,
+          -32602,
+          "importance must be an integer from 30 to 69",
+        );
       }
       if (
         args.source_note !== undefined &&
         (typeof args.source_note !== "string" || args.source_note.length > 2000)
       ) {
-        return rpcError(message.id, -32602, "source_note must contain at most 2000 characters");
+        return rpcError(
+          message.id,
+          -32602,
+          "source_note must contain at most 2000 characters",
+        );
       }
       return runtimeRpcResponse(
         message.id,
