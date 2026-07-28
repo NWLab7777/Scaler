@@ -49,4 +49,31 @@ SCALER_RECOVERY_DB_PASSWORD="test-only-password" \
 SCALER_RECOVERY_DB_PASSWORD="test-only-password" \
   docker compose -p scaler-ops-smoke -f ops/mac-studio/compose.yaml \
     exec -T recovery-db pg_isready -U postgres -d scaler_recovery >/dev/null
+agent_gate="$(SCALER_RECOVERY_DB_PASSWORD="test-only-password" \
+  docker compose -p scaler-ops-smoke -f ops/mac-studio/compose.yaml \
+    exec -T recovery-db psql -X -At -v ON_ERROR_STOP=1 \
+      -U postgres -d scaler_recovery -c "
+with actors(actor_id, actor_kind, human_sponsor_actor_id) as (
+  values (
+    '00000000-0000-0000-0000-000000000101'::uuid,
+    'agent'::text,
+    '00000000-0000-0000-0000-000000000002'::uuid
+  )
+)
+select jsonb_build_object(
+  'empty_agent_valid', exists (
+    select 1 from actors
+    where actor_id = null::uuid
+      and actor_kind = 'agent'
+      and human_sponsor_actor_id is not null
+  ),
+  'known_agent_valid', exists (
+    select 1 from actors
+    where actor_id = '00000000-0000-0000-0000-000000000101'::uuid
+      and actor_kind = 'agent'
+      and human_sponsor_actor_id is not null
+  )
+);")"
+[[ "$(jq -r '.empty_agent_valid' <<<"${agent_gate}")" == "false" ]]
+[[ "$(jq -r '.known_agent_valid' <<<"${agent_gate}")" == "true" ]]
 printf 'PASS: Mac Studio ops static and PostgreSQL 17 smoke checks\n'

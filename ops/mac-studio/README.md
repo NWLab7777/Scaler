@@ -18,13 +18,13 @@
 전용 macOS 사용자 `scalerops`로 운영한다. Docker Desktop을 설치하고 다음 도구를 준비한다.
 
 ```bash
-brew install libpq age rclone jq
-echo 'export PATH="/opt/homebrew/opt/libpq/bin:$PATH"' >> ~/.zprofile
+brew install libpq@17 age rclone jq
+echo 'export PATH="/opt/homebrew/opt/libpq@17/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"' >> ~/.zprofile
 source ~/.zprofile
 pg_dump --version
 ```
 
-`pg_dump`의 주 버전은 17이어야 한다. 저장소는 다음 위치를 권장한다.
+`config.env`에는 `/opt/homebrew/opt/libpq@17/bin`을 포함한 PATH가 있어야 한다. `pg_dump`의 주 버전은 17이어야 한다. 저장소는 다음 위치를 권장한다.
 
 ```bash
 mkdir -p ~/Services

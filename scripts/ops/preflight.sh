@@ -31,7 +31,14 @@ if [[ "${mode}" == "backup" ]]; then
 fi
 
 ops_load_db_password
-remote_state="$(ops_psql -v dreaming_agent_id="${SCALER_DREAMING_AGENT_ACTOR_ID:-}" -At -c "
+dreaming_agent_id="${SCALER_DREAMING_AGENT_ACTOR_ID:-}"
+dreaming_agent_sql="null::uuid"
+if [[ -n "${dreaming_agent_id}" ]]; then
+  [[ "${dreaming_agent_id}" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] || \
+    ops_die "SCALER_DREAMING_AGENT_ACTOR_ID must be a UUID"
+  dreaming_agent_sql="'${dreaming_agent_id}'::uuid"
+fi
+remote_state="$(ops_psql -At -c "
 select jsonb_build_object(
   'repair_migrations', (
     select count(*)::int
@@ -97,7 +104,7 @@ select jsonb_build_object(
   'dreaming_agent_valid', exists (
     select 1
     from scaler.actors
-    where actor_id = nullif(:'dreaming_agent_id', '')::uuid
+    where actor_id = ${dreaming_agent_sql}
       and actor_kind = 'agent'
       and human_sponsor_actor_id is not null
   ),

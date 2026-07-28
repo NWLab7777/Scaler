@@ -45,6 +45,10 @@ for forbidden in ("PASSWORD=", "TOKEN=", "SECRET=", "WEBHOOK_URL="):
         fail(f"env.example contains secret-shaped field {forbidden}")
 if "KEYCHAIN_SERVICE=" not in env:
     fail("env.example must refer to Keychain service names")
+if 'SCALER_STATE_ROOT="/Users/scalerops/Library/Application Support/Scaler"' not in env:
+    fail("env.example must quote SCALER_STATE_ROOT because it contains spaces")
+if "PATH=/opt/homebrew/opt/libpq@17/bin:" not in env:
+    fail("env.example must expose PostgreSQL 17 tools to launchd")
 
 ops_files = list((ROOT / "scripts/ops").glob("*.sh"))
 ops_text = "\n".join(path.read_text() for path in ops_files)
@@ -69,6 +73,8 @@ if "uuidgen" not in (ROOT / "scripts/ops/common.sh").read_text():
     fail("candidate run identifiers must be promotable UUIDs")
 
 preflight = (ROOT / "scripts/ops/preflight.sh").read_text()
+if ":'dreaming_agent_id'" in preflight:
+    fail("preflight must not rely on psql variable interpolation inside -c")
 for token in (
     "20260727054558",
     "20260727054912",
@@ -127,5 +133,7 @@ for phrase in (
 ):
     if phrase not in readme:
         fail(f"README operational boundary missing: {phrase}")
+if "brew install libpq@17 age rclone jq" not in readme:
+    fail("README must install the PostgreSQL 17 client explicitly")
 
 print("PASS: Mac Studio ops contract")
