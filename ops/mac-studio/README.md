@@ -37,8 +37,12 @@ cd Scaler
 
 Supabase Dashboard에서 Storage S3 접속을 활성화하고 최소 권한 자격증명을 만든다. `rclone config`로 다음 두 원격을 구성한다.
 
-- `supabase-scaler`: Supabase Storage S3, `knowledge-artifacts-private` 읽기 전용
-- `scaler-offsite`: 별도 AWS S3 또는 Cloudflare R2 버킷, 객체 생성 전용 및 보존 정책 사용
+- `supabase-scaler`: Supabase Storage S3, `knowledge-artifacts-private` 읽기 전용.
+  프로젝트 전체 권한과 RLS 우회 권한을 갖는 정적 S3 access key 대신 전용
+  backup actor의 RLS 범위 세션 토큰을 사용한다.
+- `scaler-offsite`: 별도 AWS S3 또는 Cloudflare R2 버킷. 목록·읽기·객체
+  생성만 허용하고 삭제 권한은 금지하며 보존 잠금을 사용한다. 읽기 권한은
+  업로드 후 readback 해시 검증에 필요하다.
 
 Supabase 데이터베이스 백업은 Storage 객체를 포함하지 않으므로 DB와 Storage를 반드시 별도로 추출한다. Storage 메타데이터는 DB 덤프에, 실제 객체는 Storage 아카이브에 들어간다.
 

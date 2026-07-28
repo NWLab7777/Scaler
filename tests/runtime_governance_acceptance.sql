@@ -114,12 +114,12 @@ $$;
 
 insert into scaler.governance_transitions values
   ('d2000000-0000-0000-0000-000000000001',
-   'RetentionPolicy:d2100000-0000-0000-0000-000000000001', 'proposed', 'approved',
+   'RetentionPolicy:d2100000-0000-0000-0000-000000000001:sha256:' || repeat('1', 64), 'proposed', 'approved',
    '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001',
    'd2000000-0000-0000-0000-000000000101', '2026-07-26T01:00:00Z',
    '2026-07-26T01:10:00Z', 'Approve retention policy for U02 acceptance.', 'PASS'),
   ('d2000000-0000-0000-0000-000000000002',
-   'StorageBackupPolicy:d2200000-0000-0000-0000-000000000001', 'proposed', 'approved',
+   'StorageBackupPolicy:d2200000-0000-0000-0000-000000000001:sha256:' || repeat('2', 64), 'proposed', 'approved',
    '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001',
    'd2000000-0000-0000-0000-000000000102', '2026-07-26T01:00:00Z',
    '2026-07-26T01:10:00Z', 'Approve Storage backup policy for U02 acceptance.', 'PASS');
@@ -137,6 +137,67 @@ insert into scaler.approval_votes values
   ('d2010000-0000-0000-0000-000000000004', 'd2000000-0000-0000-0000-000000000002',
    '00000000-0000-0000-0000-000000000002', 'cto', 'approve', array['cross_representative'],
    '2026-07-26T01:06:00Z', 'CTO cross approval.');
+
+do $$
+declare
+  retention_target text;
+  backup_target text;
+begin
+  select target_ref into strict retention_target
+  from scaler.governance_transitions
+  where transition_id = 'd2000000-0000-0000-0000-000000000001';
+  select target_ref into strict backup_target
+  from scaler.governance_transitions
+  where transition_id = 'd2000000-0000-0000-0000-000000000002';
+  if retention_target <> scaler.retention_policy_approval_target_ref(
+      'd2100000-0000-0000-0000-000000000001'::uuid, repeat('1', 64)
+    ) then
+    raise exception 'retention approval target fixture drifted: %', retention_target;
+  end if;
+  if backup_target <> scaler.storage_backup_policy_approval_target_ref(
+      'd2200000-0000-0000-0000-000000000001'::uuid, repeat('2', 64)
+    ) then
+    raise exception 'Storage backup approval target fixture drifted: %', backup_target;
+  end if;
+end;
+$$;
+
+do $$
+declare
+  substitution_blocked boolean := false;
+begin
+  begin
+    insert into scaler.retention_policy_versions values (
+      'd2100000-0000-0000-0000-000000000001', 'acceptance-retention-substitution',
+      'd2000000-0000-0000-0000-000000000001', repeat('9', 64),
+      '2026-07-26T01:10:00Z', '00000000-0000-0000-0000-000000000001', null
+    );
+  exception when insufficient_privilege then substitution_blocked := true;
+  end;
+  if not substitution_blocked then
+    raise exception 'post-vote retention policy substitution was accepted';
+  end if;
+end;
+$$;
+
+do $$
+declare
+  substitution_blocked boolean := false;
+begin
+  begin
+    insert into scaler.storage_backup_policy_versions values (
+      'd2200000-0000-0000-0000-000000000001', 'acceptance-storage-substitution',
+      'd2000000-0000-0000-0000-000000000002', repeat('8', 64),
+      24, 24, true, true, 30, '2026-07-26T01:10:00Z',
+      '00000000-0000-0000-0000-000000000001', null
+    );
+  exception when insufficient_privilege then substitution_blocked := true;
+  end;
+  if not substitution_blocked then
+    raise exception 'post-vote Storage backup policy substitution was accepted';
+  end if;
+end;
+$$;
 
 insert into scaler.retention_policy_versions values (
   'd2100000-0000-0000-0000-000000000001', 'acceptance-retention-v1',

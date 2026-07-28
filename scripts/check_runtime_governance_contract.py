@@ -21,6 +21,7 @@ AUTH_OVERLAP_MIGRATION = ROOT / "supabase/migrations/20260726064454_actor_auth_b
 ATTESTATION_BINDING_MIGRATION = ROOT / "supabase/migrations/20260726064456_attestation_approval_payload_binding.sql"
 ATTESTATION_TIMESTAMP_MIGRATION = ROOT / "supabase/migrations/20260726064457_attestation_timestamp_canonicalization.sql"
 AUDIT_REMEDIATION_MIGRATION = ROOT / "supabase/migrations/20260726092240_audit_remediation_deploy.sql"
+U02_POLICY_BINDING_MIGRATION = ROOT / "supabase/migrations/20260728031122_bind_u02_policy_approval_payloads.sql"
 ACCEPTANCE = ROOT / "tests/runtime_governance_acceptance.sql"
 PRODUCTION_BOOTSTRAP = ROOT / "supabase/seed_production_bootstrap.sql"
 EVIDENCE_SEED = ROOT / "supabase/seed_runtime_governance_evidence.sql"
@@ -56,6 +57,7 @@ def main() -> int:
         ATTESTATION_BINDING_MIGRATION,
         ATTESTATION_TIMESTAMP_MIGRATION,
         AUDIT_REMEDIATION_MIGRATION,
+        U02_POLICY_BINDING_MIGRATION,
         ACCEPTANCE,
         PRODUCTION_BOOTSTRAP,
         EVIDENCE_SEED,
@@ -76,12 +78,25 @@ def main() -> int:
         ATTESTATION_BINDING_MIGRATION,
         ATTESTATION_TIMESTAMP_MIGRATION,
         AUDIT_REMEDIATION_MIGRATION,
+        U02_POLICY_BINDING_MIGRATION,
         ACCEPTANCE,
     ):
         if files[source].count("$$") % 2:
             raise AssertionError(f"{source.relative_to(ROOT)} has unbalanced dollar quotes")
 
     production, retention, recovery, dreaming = (files[path] for path in MIGRATIONS)
+    for token in (
+        "create function scaler.retention_policy_approval_target_ref",
+        "create function scaler.storage_backup_policy_approval_target_ref",
+        "distinct CEO/CTO approval of its exact document hash",
+        "from public, anon, authenticated, service_role",
+    ):
+        require(
+            files[U02_POLICY_BINDING_MIGRATION],
+            token,
+            U02_POLICY_BINDING_MIGRATION,
+        )
+
     for token in (
         "create function scaler.governed_transition_approved",
         "create table scaler.production_restore_requests",
@@ -280,6 +295,8 @@ def main() -> int:
         "external environment attestation or production cutover ledger is not exact",
         "approved external attestation content was mutable",
         "post-vote initial attestation substitution was accepted",
+        "post-vote retention policy substitution was accepted",
+        "post-vote Storage backup policy substitution was accepted",
         "attestation payload hash changed across TimeZone",
         "caller-supplied approval actor bypassed Supabase Auth binding",
         "Dreaming accepted caller-supplied metadata that contradicted the risk ledger",
