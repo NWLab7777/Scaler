@@ -33,6 +33,20 @@ for relative in REQUIRED:
     if not (ROOT / relative).is_file():
         fail(f"missing {relative}")
 
+migration_versions: dict[str, Path] = {}
+for migration in sorted((ROOT / "supabase/migrations").glob("*.sql")):
+    if " " in migration.name:
+        fail(f"migration filename must not contain spaces: {migration.name}")
+    version = migration.name.split("_", 1)[0]
+    if not version.isdigit():
+        fail(f"migration filename must start with a numeric version: {migration.name}")
+    if version in migration_versions:
+        fail(
+            "migration version is duplicated: "
+            f"{migration_versions[version].name}, {migration.name}"
+        )
+    migration_versions[version] = migration
+
 compose = (ROOT / "ops/mac-studio/compose.yaml").read_text()
 if "postgres:17.9-alpine" not in compose or "internal: true" not in compose:
     fail("recovery compose must pin PostgreSQL 17.9 and use an internal network")

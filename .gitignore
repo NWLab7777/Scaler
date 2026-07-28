@@ -5,6 +5,5 @@ __pycache__/
 supabase/.branches/
 supabase/.temp/
 .omo/
-supabase/migrations/* 2.sql
 supabase/seed* 2.sql
 tests/* 2.sql
