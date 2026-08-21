@@ -29,6 +29,10 @@ for required_command in python3 git pg_config id mktemp mkdir rm; do
     exit 2
   fi
 done
+if ! python3 -c "import tomllib" >/dev/null 2>&1; then
+  echo "Legacy replay NOT_VERIFIED: required Python capability is unavailable." >&2
+  exit 2
+fi
 
 if [[ "${EUID}" -eq 0 ]]; then
   echo "Legacy replay NOT_VERIFIED: initdb must run as an unprivileged user." >&2
