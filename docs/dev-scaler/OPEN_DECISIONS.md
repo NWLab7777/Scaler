@@ -18,17 +18,36 @@
 - 근거: 2026-08-21 09:37 UTC 사용자 메시지 “전환 진행”
 - 영향:
   - 기존 Git 이력을 보존한다.
-  - 코드 재사용 대상은 없으므로 greenfield 서비스 구조를 추가한다.
+  - 기준 커밋에서 재사용 가능한 구현 코드를 관찰하지 못했으므로 greenfield 서비스 구조가 필요하다고 추론한다.
   - 기존 Vernier 중심 README와 제품 정체성은 후속 단계에서 NeoKAI Dev Scaler로 교체한다.
 - 제한: NeoKAI 제품 런타임을 이 저장소에 포함한다는 결정은 아니다.
 
-### DS-D002 — 대상 저장소와 기본 브랜치
+### DS-D001A — 업로드 설계 패키지를 Phase 0 입력으로 사용
 
 - governance status: `approved`
 - epistemic status: `observed`
-- 저장소: `https://github.com/NWLab7777/Scaler`
-- 기본 브랜치: `main`
-- 작업 정책: feature branch와 PR을 사용하고 merge/release는 별도 인간 동작으로 남긴다.
+- 결정: 업로드된 `neokai-dev-scaler-cursor-prompt-package_ca07.zip`을 전환 설계 입력으로 사용한다.
+- 패키지 버전: `0.1.0`
+- SHA-256: `815be1ec52fbba1e6d850446011849b1411687c991a82f0f759d5f16170bf9cc`
+- 근거: 2026-08-21 09:37 UTC 사용자 메시지의 패키지 지정
+- 제한:
+  - 패키지의 모든 설계 제안이 자동으로 승인된 것은 아니다.
+  - 패키지 내용은 현재 저장소 구현 상태의 증거가 아니다.
+  - Phase별 권한 게이트와 후속 인간 검토를 유지한다.
+
+### DS-D002 — 대상 저장소와 기본 브랜치
+
+- 대상 저장소:
+  - governance status: `approved` — DS-D001의 전환 대상
+  - epistemic status: `observed`
+  - 값: `https://github.com/NWLab7777/Scaler`
+- 기본 브랜치:
+  - governance status: `candidate`
+  - epistemic status: `observed`
+  - 값: `main`
+- 작업 정책:
+  - governance status: `proposed`
+  - feature branch와 PR을 사용하고 merge/release는 별도 인간 동작으로 남긴다.
 - 근거: 현재 저장소 메타데이터와 DS-D001
 - 미확인: branch protection, required checks, Grok Bot의 repository scope
 
