@@ -1,0 +1,106 @@
+name: Phase 2A Legacy Isolation
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/phase2a-legacy-isolation.yml"
+      - "docs/dev-scaler/phase-2a/**"
+      - "neokai/**"
+      - "scripts/check_phase2a_legacy_isolation.py"
+      - "scripts/generate_phase2a_legacy_lineage.py"
+      - "scripts/prepare_phase2a_legacy_replay_bundle.py"
+      - "scripts/test_phase2a_legacy_replay_*.sh"
+      - "tests/phase2a/**"
+      - "supabase/migrations/**"
+      - "supabase/config.toml"
+      - "supabase/seed*.sql"
+      - "supabase/functions/**"
+      - "apps/scaler-auth-onboarding/**"
+      - "ops/mac-studio/**"
+  push:
+    paths:
+      - ".github/workflows/phase2a-legacy-isolation.yml"
+      - "docs/dev-scaler/phase-2a/**"
+      - "neokai/**"
+      - "scripts/check_phase2a_legacy_isolation.py"
+      - "scripts/generate_phase2a_legacy_lineage.py"
+      - "scripts/prepare_phase2a_legacy_replay_bundle.py"
+      - "scripts/test_phase2a_legacy_replay_*.sh"
+      - "tests/phase2a/**"
+      - "supabase/migrations/**"
+      - "supabase/config.toml"
+      - "supabase/seed*.sql"
+      - "supabase/functions/**"
+      - "apps/scaler-auth-onboarding/**"
+      - "ops/mac-studio/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phase2a-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static-isolation:
+    name: Static isolation contract
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out full lineage
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          show-progress: false
+
+      - name: Run Phase 2A static contracts
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/generate_phase2a_legacy_lineage.py --check
+          python3 scripts/check_phase2a_legacy_isolation.py
+          tests/phase2a/test_legacy_isolation.sh
+
+  isolated-replay:
+    name: PostgreSQL ${{ matrix.postgres }} isolated replay
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        postgres:
+          - "16"
+          - "17"
+    steps:
+      - name: Check out full lineage
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          show-progress: false
+
+      - name: Prepare local PostgreSQL image
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -z "${DOCKER_HOST:-}"
+          test -z "${DOCKER_CONTEXT:-}"
+          docker_endpoint="$(
+            docker context inspect \
+              --format '{{.Endpoints.docker.Host}}'
+          )"
+          case "${docker_endpoint}" in
+            unix://*) ;;
+            *) exit 1 ;;
+          esac
+          docker info >/dev/null
+          docker pull "postgres:${{ matrix.postgres }}"
+
+      - name: Replay pinned migrations without network
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset DATABASE_URL PGHOST PGHOSTADDR PGSERVICE
+          scripts/test_phase2a_legacy_replay_container.sh \
+            "${{ matrix.postgres }}"
