@@ -56,19 +56,23 @@ def require_ac07_acceptance_runner(
             f"{source.relative_to(root)} has unsafe acceptance bootstrap ordering"
         )
 
-    loops = matches(r'^for sql_file in "\$\{sql_files\[@\]\}"; do$')
-    if len(loops) != 2:
+    database_loops = matches(r'^  for sql_file in "\$\{sql_files\[@\]\}"; do$')
+    docker_loops = matches(r'^for sql_file in "\$\{sql_files\[@\]\}"; do$')
+    if len(database_loops) != 1 or len(docker_loops) != 1:
         raise AssertionError(
             f"{source.relative_to(root)} must execute the shared sql_files list "
-            f"once for DATABASE_URL and once for Docker; found={len(loops)}"
+            "once for DATABASE_URL and once for Docker; "
+            f"database_loops={len(database_loops)} docker_loops={len(docker_loops)}"
         )
-    if not positions["active acceptance database guard call"] < loops[0].start() < loops[1].start():
+    database_loop = database_loops[0]
+    docker_loop = docker_loops[0]
+    if not positions["active acceptance database guard call"] < database_loop.start():
         raise AssertionError(
-            f"{source.relative_to(root)} must guard DATABASE_URL before either SQL loop"
+            f"{source.relative_to(root)} must guard DATABASE_URL before its SQL loop"
         )
 
-    branch_end = text.find("\nfi", loops[0].end())
-    if branch_end < 0 or not loops[0].start() < branch_end < loops[1].start():
+    branch_end = text.find("\nfi", database_loop.end())
+    if branch_end < 0 or not database_loop.start() < branch_end < docker_loop.start():
         raise AssertionError(
             f"{source.relative_to(root)} SQL loops are not separated by the DATABASE_URL branch"
         )
