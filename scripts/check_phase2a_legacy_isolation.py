@@ -212,7 +212,12 @@ def validate_active_path(active_root: pathlib.Path) -> None:
 
 def validate_orchestrator_contract(contract_path: pathlib.Path) -> None:
     contract = json.loads(contract_path.read_text(encoding="utf-8"))
-    if contract.get("schema_version") != 1 or contract.get("phase") != "2A":
+    schema_version = contract.get("schema_version")
+    if (
+        type(schema_version) is not int
+        or schema_version != 1
+        or contract.get("phase") != "2A"
+    ):
         raise AssertionError("orchestrator schema version or phase changed")
     legacy = contract.get("legacy", {})
     expected_legacy = {
@@ -224,6 +229,12 @@ def validate_orchestrator_contract(contract_path: pathlib.Path) -> None:
     if legacy != expected_legacy:
         raise AssertionError("orchestrator legacy ownership contract changed")
     active = contract.get("active", {})
+    authorized_migration_count = active.get("authorized_migration_count")
+    if (
+        type(authorized_migration_count) is not int
+        or authorized_migration_count != 0
+    ):
+        raise AssertionError("orchestrator active migration count is invalid")
     expected_active = {
         "supabase_workdir": "neokai/supabase",
         "migration_root": ACTIVE_MIGRATION_ROOT,

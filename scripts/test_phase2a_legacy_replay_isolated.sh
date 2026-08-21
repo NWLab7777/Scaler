@@ -104,6 +104,7 @@ if ! "${pg_bindir}/initdb" \
   exit 2
 fi
 
+server_started=1
 if ! "${pg_bindir}/pg_ctl" \
   -D "${pgdata}" \
   -l "${server_log}" \
@@ -112,7 +113,6 @@ if ! "${pg_bindir}/pg_ctl" \
   echo "Legacy replay NOT_VERIFIED: disposable PostgreSQL startup failed." >&2
   exit 2
 fi
-server_started=1
 
 pg_args=(-h "${socket_dir}" -p 5432 -U "$(id -un)")
 "${pg_bindir}/createdb" "${pg_args[@]}" scaler_acceptance >"${sql_log}" 2>&1
@@ -121,6 +121,7 @@ git -C "${repo_root}" show \
   "${pinned_commit}:tests/acceptance_roles.sql" \
   >"${temp_root}/acceptance_roles.sql"
 "${pg_bindir}/psql" \
+  -X \
   "${pg_args[@]}" \
   -d scaler_acceptance \
   -v ON_ERROR_STOP=1 \
@@ -152,6 +153,7 @@ for migration_path in "${migration_paths[@]}"; do
     "${pinned_commit}:${migration_path}" \
     >"${extracted}"
   if ! "${pg_bindir}/psql" \
+    -X \
     "${pg_args[@]}" \
     -d scaler_acceptance \
     -v ON_ERROR_STOP=1 \
@@ -163,19 +165,19 @@ for migration_path in "${migration_paths[@]}"; do
 done
 
 database_name="$(
-  "${pg_bindir}/psql" "${pg_args[@]}" -d scaler_acceptance -Atqc \
+  "${pg_bindir}/psql" -X "${pg_args[@]}" -d scaler_acceptance -Atqc \
     "select current_database()"
 )"
 role_count="$(
-  "${pg_bindir}/psql" "${pg_args[@]}" -d scaler_acceptance -Atqc \
+  "${pg_bindir}/psql" -X "${pg_args[@]}" -d scaler_acceptance -Atqc \
     "select count(*) from pg_catalog.pg_roles where rolname in ('anon', 'authenticated', 'service_role')"
 )"
 extension_count="$(
-  "${pg_bindir}/psql" "${pg_args[@]}" -d scaler_acceptance -Atqc \
+  "${pg_bindir}/psql" -X "${pg_args[@]}" -d scaler_acceptance -Atqc \
     "select count(*) from pg_catalog.pg_extension where extname in ('pgcrypto', 'btree_gist')"
 )"
 schema_exists="$(
-  "${pg_bindir}/psql" "${pg_args[@]}" -d scaler_acceptance -Atqc \
+  "${pg_bindir}/psql" -X "${pg_args[@]}" -d scaler_acceptance -Atqc \
     "select (to_regnamespace('scaler') is not null)::int"
 )"
 

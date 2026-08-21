@@ -111,6 +111,26 @@ if python3 "${checker}" \
   exit 1
 fi
 
+cp "${repo_root}/neokai/orchestrator-paths.json" \
+  "${temp_root}/orchestrator-boolean.json"
+python3 - "${temp_root}/orchestrator-boolean.json" <<'PY'
+import json
+import pathlib
+import sys
+
+path = pathlib.Path(sys.argv[1])
+contract = json.loads(path.read_text(encoding="utf-8"))
+contract["schema_version"] = True
+contract["active"]["authorized_migration_count"] = False
+path.write_text(json.dumps(contract), encoding="utf-8")
+PY
+if python3 "${checker}" \
+  --orchestrator-contract "${temp_root}/orchestrator-boolean.json" \
+  >/dev/null 2>&1; then
+  echo "Expected boolean numeric contract fields to fail." >&2
+  exit 1
+fi
+
 set +e
 refusal_output="$(
   DATABASE_URL="postgresql://example.invalid/test" "${replay}" 2>&1
