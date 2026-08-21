@@ -1,0 +1,137 @@
+# NeoKAI Dev Scaler 기준 정보 지도
+
+## 문서 상태
+
+- epistemic status: `proposed`
+- governance status: `candidate`
+- 근거:
+  - 업로드된 NeoKAI Dev Scaler 설계 패키지 `0.1.0`
+  - `origin/ai-development@5a4a630043213b114be50d4153038799edaa9529`
+- 주의: 목표 기준 정보 지도와 기존 Vernier 구현의 매핑을 함께 설명한다. Phase 1에서 인간이 검토할 권한 계약 초안이다.
+
+## 기본 원칙
+
+1. 기준 시스템은 정보 종류별로 하나만 지정한다.
+2. 다른 시스템의 표현은 source, snapshot 또는 projection으로 취급한다.
+3. 외부 source와 AI 산출물은 자동으로 공식 결정이 되지 않는다.
+4. `validated`와 `approved`를 별도 상태로 저장한다.
+5. 불일치는 조용히 덮어쓰거나 최신 수정 시각만으로 승자를 정하지 않는다.
+6. NeoKAI 제품 운영·학생 데이터는 Dev Scaler에 복제하지 않는다.
+
+## 기존 구현 기준점
+
+`ai-development`는 다음 항목의 구현 근거다.
+
+| 정보 | 기존 기준 위치 | 상태 |
+|---|---|---|
+| 기존 Vernier Scaler 코드·migration·tests | Git `ai-development@5a4a630...` | `observed` |
+| 기존 지식 원장과 승인 전환 | 해당 브랜치의 Supabase migration | `observed` |
+| 기존 MCP 도구 계약 | `supabase/functions/scaler-mcp/index.ts` | `observed` |
+| 기존 runtime·배포 관측 | `docs/runtime-governance.md`, `docs/evidence/*` | 역사적 evidence |
+| NeoKAI 목표 계약 | `docs/dev-scaler/*`와 입력 패키지 | `proposed + candidate` |
+
+기존 구현은 NeoKAI의 공식 결정 원장이 아니다. 재사용 결정 전에는 historical implementation source로 취급한다. 특히 `docs/evidence/*`는 특정 시점의 관측이며 현재 운영 상태의 자동 증명이 아니다.
+
+## 기준 시스템
+
+| 정보 종류 | 제안 기준 시스템 | 허용되는 복제·표현 | 충돌 처리 |
+|---|---|---|---|
+| 소스 코드, 테스트, 마이그레이션 | GitHub 저장소 | 로컬 checkout, ContextPacket의 commit·경로 참조 | 전체 commit SHA와 branch를 재조회 |
+| 버전 관리 설계 문서와 ADR | GitHub 저장소 | Notion 요약, Miro 시각화, ContextPacket 발췌 | Git 변경 제안 후 인간 검토 |
+| Mission과 개발 작업 범위 | Dev Scaler Ledger | GitHub issue/task binding | scope 차이를 conflict candidate로 표시 |
+| Source와 SourceRevision | Dev Scaler Ledger | 외부 원문 링크, 해시, 제한된 발췌 | 새 revision을 append하고 기존 revision 보존 |
+| Claim, Hypothesis, Experiment | Dev Scaler Ledger | Notion/Miro의 작업용 projection | 출처와 상태를 비교하고 자동 승격 금지 |
+| Decision 상태와 전환 | Dev Scaler Ledger | GitHub ADR·Notion 요약의 링크 | 인간 승인 이벤트만 공식 전환으로 인정 |
+| 승인·거절·철회 기록 | Dev Scaler Ledger | 외부 시스템의 읽기 전용 요약 | actor와 request version을 검증; 원 이벤트 변경 금지 |
+| ContextPacket | Dev Scaler Ledger | 클라이언트별 직렬화 응답 | packet hash, 만료, commit 불일치 시 refresh |
+| RunReceipt와 실행 증거 | Dev Scaler Ledger | GitHub check/PR의 링크 또는 요약 | append-only receipt; 실패를 성공으로 덮지 않음 |
+| NeoKAI 메타 DesignNode | Airtable Design Node Registry | SourceRevision과 ConnectorBinding | Airtable 재조회와 reuse check 후 제안 |
+| 긴 기획·리서치·회의 원문 | 지정된 Notion 페이지 | hash, revision metadata, 제한된 발췌 | 최신 원문을 candidate revision으로 가져옴 |
+| 아이디어 지도·다이어그램 | 지정된 Miro board/frame | 객체 ID, hash, 구조화 요약 | 위치·색상 변경을 공식 결정으로 해석하지 않음 |
+| 외부 객체 연결 | Dev Scaler Ledger | 외부 객체에 내부 ID 링크 | `(origin_system, origin_object_id)`와 hash 비교 |
+| NeoKAI 제품 운영·학생 데이터 | NeoKAI 제품 시스템 | Dev Scaler로 복제 금지 | 범위 위반으로 차단 |
+
+## 상태 축
+
+### Epistemic status
+
+```text
+unknown | observed | inferred | proposed | validated | disputed
+```
+
+### Governance status
+
+```text
+candidate | proposed | approved | rejected | deferred | superseded | retracted
+```
+
+두 축은 독립적이다. 예를 들어 테스트를 통과한 설계는 `validated + proposed`일 수 있고, 과거 승인 결정에 반대 근거가 생기면 `disputed + approved`일 수 있다.
+
+기존 Scaler enum은 목표 계약보다 좁다.
+
+| 축 | 기존 `ai-development` | NeoKAI 목표 |
+|---|---|---|
+| epistemic | `unknown`, `observed`, `inferred`, `disputed` | 기존 값 + `proposed`, `validated` |
+| governance | `candidate`, `proposed`, `approved`, `rejected`, `deferred`, `superseded` | 기존 값 + `retracted` |
+
+enum 확장은 기존 migration을 수정하지 않고 새 forward migration으로 제안해야 한다. 실제 확장 여부는 ADR과 테스트로 결정한다.
+
+## Source와 Projection의 최소 식별자
+
+외부 객체 binding은 최소 다음 값을 보존한다.
+
+```text
+origin_system
+origin_object_id
+origin_url
+source_revision_hash
+last_export_hash
+sync_generation
+external_updated_at
+direction
+last_sync_run_id
+```
+
+원문 전체 저장은 기본값이 아니다. 필요한 발췌, content hash, 외부 ID/URL, 접근 범위와 revision metadata를 우선한다.
+
+## 충돌 처리 절차
+
+1. 외부 객체를 읽고 `source_revision_hash`와 수정 시각을 계산한다.
+2. 같은 hash면 중복 수신으로 기록하고 새 엔터티를 만들지 않는다.
+3. `last_export_hash`와 같은 내용이 되돌아오면 sync echo로 처리한다.
+4. 마지막 동기화 이후 내부와 외부가 모두 바뀌었으면 `SyncConflict` 후보를 만든다.
+5. 양쪽 revision, 출처, 영향 범위와 가능한 해결안을 인간에게 나란히 보여준다.
+6. 인간 결정 전에는 어느 쪽도 덮어쓰지 않는다.
+7. 삭제는 provenance를 물리 삭제하지 않고 external state와 tombstone 또는 retraction을 append한다.
+
+## 권한 경계
+
+| Actor | 읽기 | 후보 생성 | 외부 쓰기 | 승인·공식 승격 |
+|---|---:|---:|---:|---:|
+| Cursor agent | 제안상 허용 | 제안상 허용 | 정확한 diff에 대한 인간 승인 후에만 | 금지 |
+| Grok Bot | 제안상 허용 | 제안상 허용 | 기본 금지 | 금지 |
+| ChatGPT/Codex agent | 제안상 허용 | 선택적 허용 | 기본 금지 | 금지 |
+| Human approval actor | 허용 | 허용 | 명시적 승인 범위에서 허용 | 허용 |
+
+인증 성공은 이 표의 권한이 실제로 부여되었음을 증명하지 않는다. 실제 identity, connector scope와 정책을 교집합으로 적용한다.
+
+## Conflict 예시
+
+| 상황 | 처리 |
+|---|---|
+| Notion 기획과 Git ADR이 다름 | Notion 내용을 candidate revision으로 보존하고 ADR을 자동 변경하지 않음 |
+| Airtable이 `사용 중`이고 코드가 없음 | 설계 채택만 관찰; 구현·배포 상태는 `unknown` |
+| 테스트는 통과했지만 인간 검토 전 | `validated + proposed`, `approved` 아님 |
+| Miro에서 승인된 Decision 도형이 이동됨 | 시각적 변경으로 기록할 수 있으나 공식 상태는 유지 |
+| 외부 쓰기 응답을 잃음 | 재시도 전 외부 객체를 재조회하고 실제 반영 여부를 receipt로 기록 |
+
+## 승인 필요 사항
+
+이 지도는 다음이 승인되기 전까지 공식 권한 계약이 아니다.
+
+- `ai-development`를 최종 구현 기준으로 채택하는 방식
+- 기존 원장 테이블·RPC의 재사용·archive 경계
+- 원장과 GitHub/Airtable/Notion/Miro의 최종 책임 범위
+- 인간 승인 actor와 승인 표면
+- 원문 보존·감사 기간
+- 외부 projection과 conflict resolution 절차
