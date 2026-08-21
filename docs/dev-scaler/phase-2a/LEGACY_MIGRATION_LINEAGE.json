@@ -1,0 +1,476 @@
+{
+  "schema_version": 1,
+  "source": {
+    "git_commit": "5a4a630043213b114be50d4153038799edaa9529",
+    "git_tree": "ef7cc269b42e2a759627942e2799ca5cb840774a"
+  },
+  "legacy_migration_root": "supabase/migrations",
+  "active_migration_root": "neokai/supabase/migrations",
+  "migration_count": 66,
+  "digest_algorithm": "sha256",
+  "lineage_sha256": "33b8bb21d5b5aa2ad8aac2e64670067e0bb890554ffd7ade995b5d3dd0e2a2db",
+  "entries": [
+    {
+      "ordinal": 1,
+      "path": "supabase/migrations/20260726033822_ac01_knowledge_ledger.sql",
+      "sha256": "a9b6071667761f693b828c315701f265eadeb45c7ec9f4ccff64d994de83343f",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "specialize"
+    },
+    {
+      "ordinal": 2,
+      "path": "supabase/migrations/20260726033823_ac02_approval_lifecycle.sql",
+      "sha256": "51542fa12939e1a6c8e4195aa4316c7098eae6a098df4fe9dfee06a2f8c2942d",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "specialize"
+    },
+    {
+      "ordinal": 3,
+      "path": "supabase/migrations/20260726033825_ac02_mcp_access_matrix.sql",
+      "sha256": "6f91f4b002bad3ed740f48638b6c0baf4713b916833938aa116e47b59c9edfeb",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "specialize"
+    },
+    {
+      "ordinal": 4,
+      "path": "supabase/migrations/20260726033826_ac02_notion_authorization_matrix.sql",
+      "sha256": "9b5be2ddbd5a357a3830ed7b291aed81926a41473078f3d5b5145393abd3d621",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "legacy_only"
+    },
+    {
+      "ordinal": 5,
+      "path": "supabase/migrations/20260726033828_ac02_fixture_registry.sql",
+      "sha256": "72ff0c3ed03e0d09104cb306afb2c70847473d7000fd0e4c17ae5736367a4f14",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 6,
+      "path": "supabase/migrations/20260726033829_ac03_governed_evaluation_versions.sql",
+      "sha256": "0a74240f096a8588cbd338a3abc8c06266521ee6ef20af4531d24cafa75d3b44",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 7,
+      "path": "supabase/migrations/20260726033831_ac03_scenario_set_versions.sql",
+      "sha256": "ed83ad6d846b74bcbfb002a7954f0b84ddf47a81e84907dba4ddc12077755a0d",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 8,
+      "path": "supabase/migrations/20260726033832_ac03_evaluation_sessions.sql",
+      "sha256": "a4f4c285b9d9eb3aa8661bbd2f149db32b62d15bb857a84df75673f69e5c9988",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 9,
+      "path": "supabase/migrations/20260726033834_ac03_u07_threshold.sql",
+      "sha256": "18c720ec0b8db5aa1b03362bd1dc505a35254114c36971f7fd36638f41e8bd6a",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 10,
+      "path": "supabase/migrations/20260726033835_ac03_u07_resolution.sql",
+      "sha256": "dc4014cb339af09a220f0a909cc50e5d25d4aaa03a911715f86cc964edba8647",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 11,
+      "path": "supabase/migrations/20260726034139_ac03_holdout_lifecycle.sql",
+      "sha256": "bff225d5ff44e6f1a97676b6794cc01b05c91f33c7af59d1682601113afb8dd9",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 12,
+      "path": "supabase/migrations/20260726034141_ac03_holdout_integrity.sql",
+      "sha256": "518ab1bc7568bb6b2c17fa1b139f73b3c706fac61e31109e56ed02a0e148cc0d",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 13,
+      "path": "supabase/migrations/20260726034142_ac03_evaluation_metric_results.sql",
+      "sha256": "0cf67723096e641b9fe35289722f85d538db4de18787447319f0bfb86c38a813",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 14,
+      "path": "supabase/migrations/20260726034144_ac03_shared_judgment_verdict.sql",
+      "sha256": "f29e8019fc6b5ab467ea91b5e77e5e41072a8a32a145bdbb166647c6284fe41e",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 15,
+      "path": "supabase/migrations/20260726034145_ac04_fixture_manifest.sql",
+      "sha256": "81cd2c8ff4d8b421b3686336b6f230cfe9d1703d32e91db4f0b73d1fa9973b7c",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 16,
+      "path": "supabase/migrations/20260726034147_ac04_temporal_evolution.sql",
+      "sha256": "1a3436d51ec35beec74b495a4c80295229a9eed1cffb04194fdc41fd2174cf2a",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 17,
+      "path": "supabase/migrations/20260726034148_ac04_structure_lifecycle.sql",
+      "sha256": "1ac7873f36e06faec28f481faba877c4f8e714dd87458879ef20b7723eb0cdf6",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 18,
+      "path": "supabase/migrations/20260726034150_ac04_identity_evolution.sql",
+      "sha256": "32bbfc16e09812a2bad31829fad0ed6b8f92c5c858588296db52091f0a231862",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 19,
+      "path": "supabase/migrations/20260726034151_ac03_risk_inheritance.sql",
+      "sha256": "a1ec73c20826215fe5192f4cb3483b5bdc57f1e5d5da0172437c4db16df32f9f",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 20,
+      "path": "supabase/migrations/20260726034153_ac03_version_governance_unblinding.sql",
+      "sha256": "1fa6d6771bf969a2f9333e8aecd40aa8685b490a08892e2967bc36bf527c5a5b",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 21,
+      "path": "supabase/migrations/20260726034437_ac03_calibration_collection.sql",
+      "sha256": "646d56dee274b7656e3ecbbd796ba59bbf39cf1f8cb2b056dd30d9ec311c566f",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 22,
+      "path": "supabase/migrations/20260726034438_ac03_calibration_policy.sql",
+      "sha256": "90ae410e82617688974af30cbe3616e2527cbe0c498b760b5f4d40b638a7ac88",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 23,
+      "path": "supabase/migrations/20260726034440_ac03_holdout_verdict.sql",
+      "sha256": "c224aadb8d04b39a605c1847f1a27c4983ef59576c542aa6a983160163bb37fd",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 24,
+      "path": "supabase/migrations/20260726034441_ac04_structure_human_use_gate.sql",
+      "sha256": "61cd303f55ea8d5e18890570de0ee73bab2f3db0efc431d131bd09a0f123c7d7",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 25,
+      "path": "supabase/migrations/20260726034443_ac05_retrieval_fixture_manifest.sql",
+      "sha256": "eaa80fba28c6585550075e25187c050003a14d95c623441abf1f3bb82b15b89a",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 26,
+      "path": "supabase/migrations/20260726034444_ac05_query_execution.sql",
+      "sha256": "d92ad700fa1e38c4a165dc71627294b9fb18a1a8ff8e2778977cbba5b22b0497",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 27,
+      "path": "supabase/migrations/20260726034446_ac05_grounded_projection.sql",
+      "sha256": "c0a0152eedab1fe55388d3bd8ce407f870fa20cf94693ef677c26c81199c2e50",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 28,
+      "path": "supabase/migrations/20260726034447_ac06_maintenance_fixture_manifest.sql",
+      "sha256": "e91eac788ed4f42698f2b9fb33d299176735374193cfad3adc241d720eb46adf",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 29,
+      "path": "supabase/migrations/20260726034448_ac06_production_shadow.sql",
+      "sha256": "7d94e844911a4bead81472257f2185cf40e680e81c3e0cbf3259b8c6569daaaa",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 30,
+      "path": "supabase/migrations/20260726034450_ac06_isolated_repair.sql",
+      "sha256": "aa29babd390c25bbb87b135e24efd85aff7cbd8a1309d97e4f332b5b698e4034",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 31,
+      "path": "supabase/migrations/20260726034821_ac06_rollback_case_1.sql",
+      "sha256": "e05941e6658aadc25dd514665c99221635acee2f11d6ea07dcd732f769e578b9",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 32,
+      "path": "supabase/migrations/20260726034828_ac06_rollback_case_2.sql",
+      "sha256": "cf072f6878134aa18a800c9b55747a2a10f130f50a9f5252ef1f10d3695d193a",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 33,
+      "path": "supabase/migrations/20260726034833_ac06_rollback_case_3.sql",
+      "sha256": "61ff2fb8671187dbdddb53f957c764757a36f8bc0592319418941e59671cbecd",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 34,
+      "path": "supabase/migrations/20260726034839_ac06_rollback_case_4.sql",
+      "sha256": "a0d672ede76908d2b41ca4cdccdcdfb68e9d63bcbe487e0d914097af4ad26527",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 35,
+      "path": "supabase/migrations/20260726034845_ac06_notification_delivery.sql",
+      "sha256": "a02de86ddcc25abb90ea0ba0efe63d50239c85fc054ceb93259dda751721f1fa",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 36,
+      "path": "supabase/migrations/20260726034852_ac07_canonical_export.sql",
+      "sha256": "c21a3c6159810ef584787bd8c8413e153345c6b2efc14530dbb8c43a181d84c7",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 37,
+      "path": "supabase/migrations/20260726034858_ac07_ledger_manifest_hashing.sql",
+      "sha256": "b96d1fc741663deee017f5d640a1c4b16be6b087d7fc0c6c3113ff3f3861c9c7",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 38,
+      "path": "supabase/migrations/20260726034906_ac07_portable_restore.sql",
+      "sha256": "f22df0100d01b64b9a2a81dc638f7fb3fde654339d84ad490994188e5ab82a54",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 39,
+      "path": "supabase/migrations/20260726034912_ac07_okf_markdown_export.sql",
+      "sha256": "e400711416236af63d8e05fca4f610f17adb65ad0f249620afb8868be0b648b0",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 40,
+      "path": "supabase/migrations/20260726034918_ac07_production_restore_policy.sql",
+      "sha256": "641722f95505c5f24ca126a814f79a4f17ca572d29e7e4201d568eedc73f31cd",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 41,
+      "path": "supabase/migrations/20260726035226_production_approval_gates.sql",
+      "sha256": "dccfb7e8c302e82914123e70b720c68160781a5628e0d676b3d98bac9fee1609",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 42,
+      "path": "supabase/migrations/20260726035232_retention_and_storage_backup_policy.sql",
+      "sha256": "ceefbc5eb5bb00fed24ffc38d62b64cfb3f469e6b6139269b4c48d24c23330c0",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 43,
+      "path": "supabase/migrations/20260726035238_recovery_drill_evidence.sql",
+      "sha256": "d7c923ee7bf9c475ccc2cebec937bffd3bfc6758ad63181ba9d99cf388e4dafd",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 44,
+      "path": "supabase/migrations/20260726035244_dreaming_runtime_policy.sql",
+      "sha256": "6bb5ef0578acef077e9025b344b7aa812d07fb16884cf309c903713a87ac86ca",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "legacy_only"
+    },
+    {
+      "ordinal": 45,
+      "path": "supabase/migrations/20260726035250_evidence_provenance_replacement.sql",
+      "sha256": "bf9b31506287832005bde00a9fc31f2ca50262ba4d3af8c9c4bede51c1eb5c5c",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 46,
+      "path": "supabase/migrations/20260726040846_restrict_public_rls_auto_enable_execute.sql",
+      "sha256": "dc9549215cf106f931c96baf5b9dc4349c292abd9b5329aa2fa49e2d3e259bd2",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 47,
+      "path": "supabase/migrations/20260726064450_observed_environment_attestation.sql",
+      "sha256": "f34c5b253fda9cd166ef0a935a0792c2ad6adc1f80db9851ce35a6fb97958735",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 48,
+      "path": "supabase/migrations/20260726064451_production_restore_cutover.sql",
+      "sha256": "4fea66aff2558d9b85ad71c76e17ec6a44c55fd38874fbb0cda2d5c2b1e9aba6",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 49,
+      "path": "supabase/migrations/20260726064453_authenticated_approval_identities.sql",
+      "sha256": "4a6091699c4010e3563988b8b81eb8a94887ea0366d8f667682092e13e1028b7",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "specialize"
+    },
+    {
+      "ordinal": 50,
+      "path": "supabase/migrations/20260726064454_actor_auth_binding_overlap_constraints.sql",
+      "sha256": "67b9223a96f24e61917c82957949ad12e6284a453835a22a26d786ba0f6cd973",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 51,
+      "path": "supabase/migrations/20260726064456_attestation_approval_payload_binding.sql",
+      "sha256": "b3a4cbf912f7eb8dd20483eea7b4bc0a57d9d7fd9759678880f5f95fa59e0fcc",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 52,
+      "path": "supabase/migrations/20260726064457_attestation_timestamp_canonicalization.sql",
+      "sha256": "b4a0b87d99e1551d2ff6cb1af49bf625fca4d33ae385bf5990841cb9d7427fa0",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 53,
+      "path": "supabase/migrations/20260726092240_audit_remediation_deploy.sql",
+      "sha256": "055967b650af0f2c8ca80d74133e08c4ef309565e93ed0b95d3aef3483719cbc",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 54,
+      "path": "supabase/migrations/20260726102931_runtime_api_and_notion_ingestion.sql",
+      "sha256": "f36d403bb36bf6bb28571071b0e692fa73bb77b7e5de1d1df41ade3a12e88f4a",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "legacy_only"
+    },
+    {
+      "ordinal": 55,
+      "path": "supabase/migrations/20260726113750_restrict_runtime_rpc_acl.sql",
+      "sha256": "e2df3d369e87697e80f90fd3de16e329c0018a366e0f4013215d167edeae4a52",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 56,
+      "path": "supabase/migrations/20260726123455_enforce_runtime_session_presence.sql",
+      "sha256": "df1429b8a6d63652a8da1795983b500ba66e62307cf9e35fa4ab0cdffd4fc34f",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 57,
+      "path": "supabase/migrations/20260726164920_runtime_query_grant_approval.sql",
+      "sha256": "1e64cb4d4c68689acb34dbf19d1840b6044da2b8fc23f2d05d70eb6e6926854f",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 58,
+      "path": "supabase/migrations/20260726165138_runtime_query_grant_indexes.sql",
+      "sha256": "68dff653e382f187804978d1e772a1f6700216f9b5010ee509170d6a6ac29cee",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 59,
+      "path": "supabase/migrations/20260726201158_validate_restore_target_project_constraint.sql",
+      "sha256": "c6267ef8d40f728e717a2538b29f55af58593f8aad59d7cc1aac0b65dcc799a0",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 60,
+      "path": "supabase/migrations/20260727015011_runtime_candidate_proposals.sql",
+      "sha256": "98004ac0a20bc1e67c1b8486f9ff8ff4ab6a94ac685d1de266cd76dce93c1e40",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 61,
+      "path": "supabase/migrations/20260727020040_runtime_candidate_proposal_indexes.sql",
+      "sha256": "272641a62cc46dbf7a967c4565be6c25356686ae8d3dd6a30768f5b037b67ee1",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 62,
+      "path": "supabase/migrations/20260727022339_external_capture_and_proposal_consent.sql",
+      "sha256": "bb5c37f0502db6312b2f8378bc51c078b7fa9f7d7785f436bef99f616b50f8af",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 63,
+      "path": "supabase/migrations/20260727054558_register_runtime_proposal_exports.sql",
+      "sha256": "3d2af41c9bd60b5fdf1eb5b358dbf18cb379d7b572bab046a05a11042741047c",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 64,
+      "path": "supabase/migrations/20260727054912_harden_runtime_proposal_internal_acl.sql",
+      "sha256": "4f5845a08348a1175e4bc37108e8748b8b769848b4166a5fff411e55060cb3df",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "deferred"
+    },
+    {
+      "ordinal": 65,
+      "path": "supabase/migrations/20260728031122_bind_u02_policy_approval_payloads.sql",
+      "sha256": "7d372deaf846029cc27f3c4e411839048c0c2702724dc0f3284bd0bf3d4766e1",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "legacy_only"
+    },
+    {
+      "ordinal": 66,
+      "path": "supabase/migrations/20260728034020_u02_authenticated_policy_approval.sql",
+      "sha256": "09924ecf42232bc2dc3e005b9bad8e6812cc831b13b590185c9717b05aaf962d",
+      "classification": "vernier_legacy_migration",
+      "reuse_disposition": "legacy_only"
+    }
+  ]
+}

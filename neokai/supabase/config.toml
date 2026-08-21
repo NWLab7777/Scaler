@@ -1,0 +1,7 @@
+project_id = "neokai-dev-scaler-local"
+
+[db]
+major_version = 17
+
+[db.seed]
+enabled = false
