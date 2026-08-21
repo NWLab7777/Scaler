@@ -5,6 +5,8 @@ import hashlib
 import pathlib
 import sys
 
+from contract_check_helpers import require_ac07_acceptance_runner
+
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 MIGRATION = ROOT / "supabase/migrations/20260726034912_ac07_okf_markdown_export.sql"
@@ -74,15 +76,12 @@ def main() -> int:
 
     require(files[RUNNER], 'load_tracked_migrations', RUNNER)
     for token in (
-        "acceptance_database.sh",
-        "require_acceptance_database",
-        "acceptance_roles.sql",
-        'tests/acceptance_roles.sql"\n  "${migration_files[@]}',
         SEED.name,
         ACCEPTANCE.name,
         pathlib.Path(__file__).name,
     ):
         require(files[RUNNER], token, RUNNER)
+    require_ac07_acceptance_runner(files[RUNNER], RUNNER, ROOT)
 
     print(
         "AC07 Sub-AC 4 OKF Markdown preflight PASS: "
