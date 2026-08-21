@@ -18,8 +18,9 @@
 - 근거: 2026-08-21 09:37 UTC 사용자 메시지 “전환 진행”
 - 영향:
   - 기존 Git 이력을 보존한다.
-  - 기준 커밋에서 재사용 가능한 구현 코드를 관찰하지 못했으므로 greenfield 서비스 구조가 필요하다고 추론한다.
-  - 기존 Vernier 중심 README와 제품 정체성은 후속 단계에서 NeoKAI Dev Scaler로 교체한다.
+  - `ai-development`의 기존 원장·MCP·Auth·테스트 구현을 재사용 후보로 평가한다.
+  - 기존 Vernier 중심 제품 정체성은 NeoKAI Dev Scaler에 맞게 특수화한다.
+  - 기존 production 환경과 evidence는 이름만 바꿔 재사용하지 않는다.
 - 제한: NeoKAI 제품 런타임을 이 저장소에 포함한다는 결정은 아니다.
 
 ### DS-D001A — 업로드 설계 패키지를 Phase 0 입력으로 사용
@@ -51,6 +52,21 @@
 - 근거: 현재 저장소 메타데이터와 DS-D001
 - 미확인: branch protection, required checks, Grok Bot의 repository scope
 
+### DS-D002A — `ai-development`를 구현 기준 후보로 사용
+
+- governance status: `approved`
+- epistemic status: `observed`
+- 결정: `origin/ai-development@5a4a630043213b114be50d4153038799edaa9529`을 Phase 0 재조사와 재사용 계획의 구현 기준 후보로 사용한다.
+- 근거: 2026-08-21 10:05 UTC 사용자 메시지
+- 의미:
+  - 기존 구현이 없다는 전제를 철회한다.
+  - 원장·Auth·승인·MCP·테스트의 재사용 가능성을 파일과 계약 단위로 평가한다.
+  - `main`과 기존 Phase 0 문서를 이 기준에 맞춰 정정한다.
+- 제한:
+  - `ai-development`를 최종 기준 브랜치로 승인한 것은 아니다.
+  - `main` 병합, checkout, 배포 또는 기존 production 재사용을 승인한 것은 아니다.
+  - 기존 Vernier 의사결정과 배포 evidence가 NeoKAI 공식 결정으로 승격되는 것은 아니다.
+
 ## 사용자가 연기한 결정
 
 ### DS-D003 — 외부 설계 도구 대상 범위
@@ -67,13 +83,18 @@
 ### DS-D004 — 구현 스택과 배포 대상
 
 - governance status: `deferred`
+- 관찰된 기존 스택:
+  - Supabase PostgreSQL 17
+  - Supabase Auth, private Storage, Edge Functions
+  - TypeScript와 Vite Auth onboarding
+  - SQL/Python/Shell acceptance suite
 - 포함:
-  - 언어·프레임워크·패키지 관리자
-  - 원장 데이터베이스
+  - 기존 스택 유지·축소·교체 여부
+  - 새 NeoKAI Dev Scaler Supabase project와 migration 전략
   - 로컬 MCP transport
   - 원격 MCP hosting, domain, secret store, 비용 경계
 - 현재 기본 동작: 런타임 파일과 의존성을 추가하지 않음
-- 패키지 권장안: 원장에는 PostgreSQL을 우선 검토하되 기존 환경과 운영 제약 확인 후 결정
+- 권장 기본값: 기존 schema-first PostgreSQL 계약을 우선 재사용하되 Vernier project·credential·actor UUID·allowlist는 분리한다.
 - 재개 조건: Phase 1 아키텍처 검토 또는 Phase 2 구현 전
 
 ### DS-D005 — Grok Bot 참여 방식
@@ -98,17 +119,19 @@
 - governance status: `proposed`
 - 질문: 한 명 운영자가 승인 요청을 어디에서 검토하고 전환할 것인가?
 - 선택지:
-  1. CLI
-  2. 작은 웹 approval inbox
-  3. 기존 검증된 내부 승인 표면
-- 권장 기본값: 단일 운영자용 최소 CLI 또는 웹 inbox. GitHub 댓글은 승인 원장으로 사용하지 않는다.
+  1. 기존 Supabase Auth onboarding과 domain RPC를 단일 운영자용으로 특수화
+  2. CLI
+  3. 작은 웹 approval inbox
+- 기존 자산: Auth onboarding, actor binding, grant request/review/confirm과 exact-hash consent
+- 권장 기본값: 기존 Auth·actor binding을 보안 자산으로 재사용하고, 3인 교차승인 규칙은 단일 창업자+break-glass 정책으로 새 ADR을 만든다. GitHub 댓글은 승인 원장으로 사용하지 않는다.
 - 필요한 이유: AI actor와 인간 actor의 권한 경계를 ADR에 고정해야 한다.
 
 ### DS-D007 — Actor identity
 
 - governance status: `proposed`
 - 질문: 인간과 각 에이전트를 어떤 identity로 구분할 것인가?
-- 권장 기본값: 인간은 GitHub OAuth를 우선 검토하고, 각 에이전트는 별도 client identity와 최소 scope를 사용한다.
+- 기존 자산: Supabase Auth `sub`와 append-only `actor_auth_bindings`, active session 확인
+- 권장 기본값: 기존 Auth binding 패턴을 재사용하되 Vernier 고정 UUID를 제거한다. 인간 창업자와 각 에이전트는 별도 identity와 최소 scope를 사용한다.
 - 필요한 이유: 승인, 감사 로그, packet audience와 receipt actor 검증에 필요하다.
 
 ### DS-D008 — 원문 보존 범위
@@ -129,7 +152,8 @@
 다음은 업로드 패키지에 제안되어 있으나 아직 인간 승인된 ADR이 아니다.
 
 - 전체 핵심 엔터티 집합
-- PostgreSQL 채택
+- 기존 Supabase/PostgreSQL 스택의 최종 채택과 migration 전략
+- `ai-development`를 `main`에 통합하는 방법
 - MCP 도구 이름과 입력 스키마
 - ContextPacket TTL 정책
 - 승인 token 형식

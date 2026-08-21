@@ -4,8 +4,10 @@
 
 - epistemic status: `proposed`
 - governance status: `candidate`
-- 근거: 업로드된 NeoKAI Dev Scaler 설계 패키지 `0.1.0`
-- 주의: 이 문서는 현재 구현을 설명하지 않는다. Phase 1에서 인간이 검토할 권한 계약 초안이다.
+- 근거:
+  - 업로드된 NeoKAI Dev Scaler 설계 패키지 `0.1.0`
+  - `origin/ai-development@5a4a630043213b114be50d4153038799edaa9529`
+- 주의: 목표 기준 정보 지도와 기존 Vernier 구현의 매핑을 함께 설명한다. Phase 1에서 인간이 검토할 권한 계약 초안이다.
 
 ## 기본 원칙
 
@@ -15,6 +17,20 @@
 4. `validated`와 `approved`를 별도 상태로 저장한다.
 5. 불일치는 조용히 덮어쓰거나 최신 수정 시각만으로 승자를 정하지 않는다.
 6. NeoKAI 제품 운영·학생 데이터는 Dev Scaler에 복제하지 않는다.
+
+## 기존 구현 기준점
+
+`ai-development`는 다음 항목의 구현 근거다.
+
+| 정보 | 기존 기준 위치 | 상태 |
+|---|---|---|
+| 기존 Vernier Scaler 코드·migration·tests | Git `ai-development@5a4a630...` | `observed` |
+| 기존 지식 원장과 승인 전환 | 해당 브랜치의 Supabase migration | `observed` |
+| 기존 MCP 도구 계약 | `supabase/functions/scaler-mcp/index.ts` | `observed` |
+| 기존 runtime·배포 관측 | `docs/runtime-governance.md`, `docs/evidence/*` | 역사적 evidence |
+| NeoKAI 목표 계약 | `docs/dev-scaler/*`와 입력 패키지 | `proposed + candidate` |
+
+기존 구현은 NeoKAI의 공식 결정 원장이 아니다. 재사용 결정 전에는 historical implementation source로 취급한다. 특히 `docs/evidence/*`는 특정 시점의 관측이며 현재 운영 상태의 자동 증명이 아니다.
 
 ## 기준 시스템
 
@@ -50,6 +66,15 @@ candidate | proposed | approved | rejected | deferred | superseded | retracted
 ```
 
 두 축은 독립적이다. 예를 들어 테스트를 통과한 설계는 `validated + proposed`일 수 있고, 과거 승인 결정에 반대 근거가 생기면 `disputed + approved`일 수 있다.
+
+기존 Scaler enum은 목표 계약보다 좁다.
+
+| 축 | 기존 `ai-development` | NeoKAI 목표 |
+|---|---|---|
+| epistemic | `unknown`, `observed`, `inferred`, `disputed` | 기존 값 + `proposed`, `validated` |
+| governance | `candidate`, `proposed`, `approved`, `rejected`, `deferred`, `superseded` | 기존 값 + `retracted` |
+
+enum 확장은 기존 migration을 수정하지 않고 새 forward migration으로 제안해야 한다. 실제 확장 여부는 ADR과 테스트로 결정한다.
 
 ## Source와 Projection의 최소 식별자
 
@@ -104,6 +129,8 @@ last_sync_run_id
 
 이 지도는 다음이 승인되기 전까지 공식 권한 계약이 아니다.
 
+- `ai-development`를 최종 구현 기준으로 채택하는 방식
+- 기존 원장 테이블·RPC의 재사용·archive 경계
 - 원장과 GitHub/Airtable/Notion/Miro의 최종 책임 범위
 - 인간 승인 actor와 승인 표면
 - 원문 보존·감사 기간
