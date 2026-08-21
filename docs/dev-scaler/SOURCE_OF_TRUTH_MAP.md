@@ -40,16 +40,19 @@
 | 버전 관리 설계 문서와 ADR | GitHub 저장소 | Notion 요약, Miro 시각화, ContextPacket 발췌 | Git 변경 제안 후 인간 검토 |
 | Mission과 개발 작업 범위 | Dev Scaler Ledger | GitHub issue/task binding | scope 차이를 conflict candidate로 표시 |
 | Source와 SourceRevision | Dev Scaler Ledger | 외부 원문 링크, 해시, 제한된 발췌 | 새 revision을 append하고 기존 revision 보존 |
-| Claim, Hypothesis, Experiment | Dev Scaler Ledger | Notion/Miro의 작업용 projection | 출처와 상태를 비교하고 자동 승격 금지 |
 | Decision 상태와 전환 | Dev Scaler Ledger | GitHub ADR·Notion 요약의 링크 | 인간 승인 이벤트만 공식 전환으로 인정 |
 | 승인·거절·철회 기록 | Dev Scaler Ledger | 외부 시스템의 읽기 전용 요약 | actor와 request version을 검증; 원 이벤트 변경 금지 |
 | ContextPacket | Dev Scaler Ledger | 클라이언트별 직렬화 응답 | packet hash, 만료, commit 불일치 시 refresh |
 | RunReceipt와 실행 증거 | Dev Scaler Ledger | GitHub check/PR의 링크 또는 요약 | append-only receipt; 실패를 성공으로 덮지 않음 |
-| NeoKAI 메타 DesignNode | Airtable Design Node Registry | SourceRevision과 ConnectorBinding | Airtable 재조회와 reuse check 후 제안 |
-| 긴 기획·리서치·회의 원문 | 지정된 Notion 페이지 | hash, revision metadata, 제한된 발췌 | 최신 원문을 candidate revision으로 가져옴 |
-| 아이디어 지도·다이어그램 | 지정된 Miro board/frame | 객체 ID, hash, 구조화 요약 | 위치·색상 변경을 공식 결정으로 해석하지 않음 |
+| NeoKAI 메타 DesignNode | `deferred` — Airtable 대상 미승인 | 없음 | 대상·scope 승인 전 접근 금지 |
+| 긴 기획·리서치·회의 원문 | `deferred` — Notion 대상 미승인 | 없음 | 대상·scope 승인 전 접근 금지 |
+| 아이디어 지도·다이어그램 | `deferred` — Miro 대상 미승인 | 없음 | 대상·scope 승인 전 접근 금지 |
 | 외부 객체 연결 | Dev Scaler Ledger | 외부 객체에 내부 ID 링크 | `(origin_system, origin_object_id)`와 hash 비교 |
 | NeoKAI 제품 운영·학생 데이터 | NeoKAI 제품 시스템 | Dev Scaler로 복제 금지 | 범위 위반으로 차단 |
+
+### Deferred 기준 정보 후보
+
+`Claim`, `Hypothesis`, `Experiment`와 Airtable `DesignNode`는 첫 baseline의 active authority가 아니다. 해당 모듈과 connector가 별도 승인·구현된 뒤에만 Dev Scaler Ledger 또는 지정 외부 레지스트리를 기준 시스템으로 채택할 수 있다.
 
 ## 상태 축
 
@@ -114,6 +117,8 @@ last_sync_run_id
 | Human approval actor | 허용 | 허용 | 명시적 승인 범위에서 허용 | 허용 |
 
 인증 성공은 이 표의 권한이 실제로 부여되었음을 증명하지 않는다. 실제 identity, connector scope와 정책을 교집합으로 적용한다.
+
+모든 capability는 `disabled | deferred | enabled` 상태를 가진다. 일반 ApprovalRequest는 `disabled` 또는 `deferred` capability를 활성화할 수 없다. connector write, deployment, restore와 remote MCP는 별도 결정·구현·검증으로 `enabled`가 되기 전까지 거절한다.
 
 ## Conflict 예시
 

@@ -1,5 +1,7 @@
 # Scaler MCP 팀 사용 설명서
 
+> **VERNIER LEGACY — NeoKAI 연결 금지.** 이 문서는 `ai-development@5a4a630...`의 역사적 사용 자료다. 아래 endpoint, account, grant와 approval workflow는 NeoKAI에 승인되지 않았으며 호출하거나 재사용하면 안 된다. NeoKAI remote MCP와 connector는 `deferred`다.
+
 ## 1. 무엇이 연결되는가
 
 Scaler의 운영 MCP 주소는 다음 하나입니다.

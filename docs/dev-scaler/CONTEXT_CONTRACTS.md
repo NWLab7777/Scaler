@@ -80,7 +80,7 @@ run_status:
   "packet_id": "packet_id",
   "packet_hash": "sha256:...",
   "mission_id": "mission_id",
-  "issued_for_actor_id": "agent_cursor",
+  "issued_for_actor_id": "actor_id_cursor_uuid",
   "issued_at": "2026-08-21T00:00:00Z",
   "expires_at": "2026-08-21T06:00:00Z",
   "repo": {
@@ -92,6 +92,7 @@ run_status:
   "approved_context": [],
   "candidate_context": [],
   "capabilities": {
+    "activation_status": "enabled",
     "allowed_actions": ["read_repo", "edit_in_scope", "run_tests"],
     "forbidden_actions": ["approve", "external_write", "read_student_data"]
   },
@@ -110,6 +111,7 @@ run_status:
 - `candidate_context`는 요청하지 않으면 비어 있어야 한다.
 - 후보 항목에는 출처와 두 상태 축을 모두 표시한다.
 - packet은 권한을 확대하지 않는다.
+- capability의 `activation_status`는 `disabled | deferred | enabled` 중 하나다. 인간 승인도 `disabled` 또는 `deferred` capability를 활성화하지 않는다.
 
 ## RunReceipt
 
@@ -120,7 +122,7 @@ run_status:
   "run_id": "run_id",
   "idempotency_key": "client-generated-key",
   "event": "completed",
-  "actor_id": "agent_cursor",
+  "actor_id": "actor_id_cursor_uuid",
   "mission_id": "mission_id",
   "packet_id": "packet_id",
   "packet_hash": "sha256:...",
@@ -132,7 +134,14 @@ run_status:
   "failures": [],
   "execution_status": "completed",
   "output_governance_status": "candidate",
-  "next_state": "awaiting_human_review"
+  "next_state": "awaiting_human_review",
+  "authority_context": {
+    "mode": "solo_bootstrap",
+    "policy_version": "authority_policy_version",
+    "independent_review": false,
+    "review_timing": "none",
+    "single_human_exception_event_id": null
+  }
 }
 ```
 
@@ -145,7 +154,16 @@ run_status:
   "request_id": "approval_request_id",
   "request_version": 1,
   "risk_tier": "guarded",
-  "requested_by_actor_id": "agent_cursor",
+  "capability": "repository_write",
+  "capability_activation_status": "enabled",
+  "requested_by_actor_id": "actor_id_cursor_uuid",
+  "authority": {
+    "mode": "solo_bootstrap",
+    "policy_version": "authority_policy_version",
+    "required_quorum": 1,
+    "independent_review_required_before_execution": false,
+    "single_human_exception_required": false
+  },
   "target": {
     "system": "github",
     "object_id": "file-or-pr",
@@ -163,6 +181,8 @@ run_status:
 ```
 
 승인·거절·defer는 별도 `ApprovalDecision` event다. AI Actor가 decision을 만들 수 없다. critical 요청은 ADR-0004의 사전 증거가 모두 있어야 한다.
+
+critical 요청은 `authority.mode`, 정책 version, 실행 전 quorum, `single_human_exception` event와 독립 검토의 유무·시점을 불변으로 고정한다. 미래 사후 검토는 실행 전 독립 승인이 있었던 것으로 다시 표기할 수 없다. `disabled` 또는 `deferred` capability에는 ApprovalRequest를 만들거나 실행 token을 발급할 수 없다.
 
 ## Binding과 Sync
 
@@ -207,3 +227,4 @@ reason
 - packet 만료·Actor 불일치를 무시한 mutation
 - secret, token, 학생 데이터 또는 credential-bearing URL 저장
 - 승인 없는 external write
+- `disabled` 또는 `deferred` capability를 일반 승인으로 활성화

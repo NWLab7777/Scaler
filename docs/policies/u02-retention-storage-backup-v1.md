@@ -1,5 +1,7 @@
 # U02 보존 및 Storage 백업 정책 v1 승인안
 
+> **VERNIER LEGACY — NeoKAI 정책 아님.** 이 문서와 아래 project, UUID, hash, 승인·실행 절차는 `ai-development@5a4a630...`의 역사적 후보 자료다. NeoKAI에서 검토·승인·호출하거나 bootstrap에 포함하지 않는다.
+
 ## 상태
 
 - 상태: `candidate`

@@ -1,5 +1,7 @@
 # Runtime governance runbook
 
+> **VERNIER LEGACY — NeoKAI 실행 금지.** 이 문서는 `ai-development@5a4a630...`의 역사적 운영 자료다. 아래 command, endpoint, approval과 restore 절차는 NeoKAI에 승인·구현되지 않았으며 기존 또는 새 환경에서 실행하면 안 된다. 현재 기준은 `docs/adr/0001~0004`와 `docs/dev-scaler/LEGACY_REUSE_MAP.md`다.
+
 This runbook separates implemented controls from production evidence. The acceptance suite proves that the database gates behave correctly inside a rolled-back isolated PostgreSQL transaction. Its two drills and four-week window are not Vernier production evidence and must never close U03 or promote Dreaming in a deployed ledger.
 
 ## Evidence replacement lineage

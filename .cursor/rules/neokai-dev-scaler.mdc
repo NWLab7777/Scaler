@@ -24,6 +24,7 @@ alwaysApply: true
 - Preserve both revisions on conflict and stop automatic propagation.
 - Do not crawl whole workspaces or synchronize raw chats.
 - Airtable, Notion, Miro, remote MCP, and Grok connection work remains deferred.
+- Human approval cannot activate a `disabled` or `deferred` capability.
 - External writes require an exact target/version/diff and explicit human approval.
 - Critical work in `solo_bootstrap` requires pre-change summary/hash, backup, rollback or restore evidence, and a `single_human_exception` receipt.
 - Tests are necessary but do not convert legacy implementation evidence into NeoKAI deployment evidence.

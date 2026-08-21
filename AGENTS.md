@@ -26,6 +26,7 @@ This repository builds an internal development context and evidence control plan
 - Agents may not approve, reject, promote official state, or physically delete provenance.
 - Execution `completed` does not imply output approval.
 - External writes require an exact preview, target version, and scoped human approval.
+- Approval cannot activate a `disabled` or `deferred` capability; deployment, restore, connector writes, and remote MCP remain deferred.
 - In `solo_bootstrap`, critical work must record the founder's `single_human_exception`, pre-change evidence, backup/rollback proof, and an end receipt.
 
 ## Context and receipts

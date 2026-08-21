@@ -5,6 +5,8 @@
 - 관찰 기준: 2026-08-21 UTC
 - 완료 단계: `PHASE_1_ARCHITECTURE`
 - governance status: `approved` (ADR 핵심 경계)
+- Phase 2 실행: `not_authorized`
+- NeoKAI 배포: `not_authorized`
 - 기본 브랜치 기준 커밋: `e7ebbec7430cd2bc10154d9b09fc21a289637d85`
 - 기존 구현 기준: `origin/ai-development@5a4a630043213b114be50d4153038799edaa9529`
 - 통합 브랜치: `cursor/neokai-dev-scaler-6e38`
@@ -31,6 +33,8 @@ airtable_registry_tables:
 deployment_target_for_remote_mcp: "UNKNOWN"
 completed_phase: "PHASE_1_ARCHITECTURE"
 next_phase_requires_approval: "PHASE_2_SELECTIVE_BASELINE"
+phase2_execution_status: "NOT_AUTHORIZED"
+neokai_deployment_status: "NOT_AUTHORIZED"
 ```
 
 ## Observed

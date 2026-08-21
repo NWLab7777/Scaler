@@ -5,7 +5,9 @@ NeoKAI Dev Scaler는 한 명의 창업자와 AI agent 팀이 개발 맥락, 출�
 ## 현재 상태
 
 - Phase 0 discovery: 완료
-- Phase 1 architecture/ADR: 문서화 완료, 인간 검토 대기
+- Phase 1 architecture/ADR: `architecture_approved`
+- Phase 2 실행: `not_authorized`
+- NeoKAI 배포: `not_authorized`
 - NeoKAI runtime/schema: 미구현
 - 외부 Airtable·Notion·Miro connector 및 Grok 원격 MCP: 연기
 - 기존 Vernier 환경: 동결, NeoKAI용 재사용 금지

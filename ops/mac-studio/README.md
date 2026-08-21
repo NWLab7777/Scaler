@@ -1,5 +1,7 @@
 # Scaler Mac Studio 운영팩
 
+> **VERNIER LEGACY — NeoKAI 실행 금지.** 이 운영팩과 아래 setup, backup, restore, launchd, Dreaming command는 `ai-development@5a4a630...`의 역사적 자료다. NeoKAI 환경·credential로 실행하거나 새 운영 절차로 해석하지 않는다.
+
 이 운영팩은 관리형 Supabase를 공식 원장으로 유지하면서 Mac Studio를 백업, 격리 복구 훈련, Dreaming Shadow 실행기로 사용한다. Mac Studio의 로컬 파일은 검토 전 후보 증거이며 자동으로 공식 지식이나 원장 행이 되지 않는다.
 
 ## 보안 및 승인 경계

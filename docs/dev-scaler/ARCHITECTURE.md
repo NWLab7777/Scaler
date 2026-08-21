@@ -47,6 +47,8 @@ Mission, Actor, full commit SHA와 승인된 SourceRevision을 입력으로 6시
 
 요청의 정확한 대상/version/diff, 근거, 위험 등급과 rollback을 고정한다. 웹 Inbox가 기본 표면이며 CLI는 복구·break-glass에만 사용한다.
 
+Capability는 `disabled | deferred | enabled` 상태를 갖는다. Inbox 승인은 이미 `enabled`인 capability의 한 요청만 허가하며 deployment, restore, connector write나 remote MCP 같은 deferred capability를 활성화하지 않는다.
+
 ### MCP Gateway
 
 Actor binding과 packet capability를 모두 확인하는 작은 agent 표면이다. AI에게 승인·거절·공식 승격·provenance 삭제 도구를 제공하지 않는다. 도구 이름과 원격 hosting은 Phase 3 전 별도 승인한다.

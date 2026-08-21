@@ -7,6 +7,8 @@
 - governance status: `candidate`
 - 원칙: 도구 노출, 인증 성공, 권한 보유와 공식 승인 권한을 서로 구분한다.
 
+> 이 행렬은 Phase 0 연결 관찰의 역사적 snapshot이다. Phase 1 이후 connector write, deployment, restore와 remote MCP capability는 `deferred`이며, 일반 인간 승인은 이를 활성화하지 않는다. 별도 결정·구현·검증으로 `enabled`가 되기 전까지 모두 거절한다.
+
 ## 상태 정의
 
 | 상태 | 의미 |

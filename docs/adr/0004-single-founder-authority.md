@@ -52,6 +52,8 @@ secret/IAM 작업은 비밀값 자체를 저장하지 않고 principal, scope, �
 
 critical 실행 뒤에는 종료 RunReceipt, 실제 변경 재조회, 잔여 위험과 복구 가능성을 남긴다. `single_human_exception` 항목은 미래의 `second_human_reviewer`가 등록되면 독립 사후 검토할 queue에 유지한다.
 
+각 critical ApprovalRequest는 실행 당시 `authority_mode`, authority policy version, required quorum, `independent_review_required_before_execution`, `single_human_exception` event ID를 불변으로 고정한다. `solo_bootstrap` 실행은 `independent_review=false`다. 미래의 사후 검토는 별도 event와 `review_timing=post_execution`으로 append하며 실행 전 독립 승인이 있었던 것으로 원 기록을 바꾸지 않는다.
+
 ### break-glass
 
 - 정상 Approval Inbox를 사용할 수 없고 지연이 피해를 키우는 경우에만 founder가 사용한다.

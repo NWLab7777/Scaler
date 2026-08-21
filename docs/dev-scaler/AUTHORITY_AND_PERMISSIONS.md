@@ -12,7 +12,7 @@
 
 | Actor | 종류 | 기본 권한 | 금지 |
 |---|---|---|---|
-| `founder` | human | 전체 읽기, 후보, 인간 승인, 운영 관리 | 학생 데이터 반입, 증거 없는 critical 실행 |
+| `founder` | human | Dev Scaler control-plane 전체 읽기, 후보, 인간 승인, 운영 관리 | NeoKAI production·학생 데이터 read/query/process/import, 증거 없는 critical 실행 |
 | `agent_cursor` | agent | 할당 packet 읽기, 범위 내 후보·artifact·receipt | approve/reject, 공식 승격, provenance 삭제 |
 | `agent_grok` | agent | 향후 할당 packet·후보·receipt | 기본 외부 쓰기, 승인, secret 접근 |
 | `agent_chatgpt_codex` | agent | 향후 승인 context 읽기, 선택적 후보 | 승인, 기본 외부 쓰기 |
@@ -36,12 +36,15 @@
 identity binding
 ∩ actor policy
 ∩ ContextPacket capabilities
+∩ capability activation status
 ∩ resource/connector scope
 ∩ target version
 ∩ unexpired approval (필요한 경우)
 ```
 
 하나라도 없거나 불명확하면 거절한다.
+
+모든 capability는 `disabled | deferred | enabled` 상태를 갖는다. 인간 승인은 이미 `enabled`인 capability의 정확한 요청만 허가할 수 있으며, `disabled` 또는 `deferred` capability를 활성화하지 않는다. deployment, restore, connector write와 remote MCP는 별도 결정·구현·검증 전까지 `deferred`다.
 
 ## 위험 등급과 승인
 
@@ -59,8 +62,13 @@ critical에는 파괴적 migration, 대량 삭제, secret/IAM과 production rest
 request_id
 request_version
 risk_tier
+capability / capability_activation_status
 requested_by_actor_id
 human_approver_actor_ids
+authority_mode / authority_policy_version
+required_quorum
+independent_review_required_before_execution
+single_human_exception_event_id
 target_system / target_object / expected_version
 before_summary / after_summary / diff_hash
 source_revision_refs
@@ -71,6 +79,8 @@ status
 ```
 
 결정은 원 요청을 수정하지 않고 별도 append-only event로 남긴다. target version이나 payload hash가 바뀌면 기존 승인은 무효다.
+
+critical 요청은 실행 당시 authority mode, 정책 version, quorum과 독립 검토 유무를 고정한다. `solo_bootstrap` 실행은 `single_human_exception_event_id`와 `independent_review=false`를 반드시 기록한다. 미래의 사후 검토는 실행 전 독립 승인이 있었던 것으로 변경할 수 없다.
 
 ## Approval Inbox와 CLI
 
@@ -106,5 +116,7 @@ connector 쓰기는 해당 connector 결정이 `deferred`인 동안 전부 금�
 - 만료·철회된 binding 거부
 - 승인 이후 target version 변경 시 거부
 - 같은 외부 identity의 중첩 binding 거부
+- founder credential로 NeoKAI production·학생 데이터 read/query 시도 거부
+- 일반 승인으로 `disabled`/`deferred` capability 활성화 거부
 - critical 사전 증거 누락 시 거부
 - `multi_human`에서 같은 인간의 중복 승인 거부

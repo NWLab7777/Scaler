@@ -3,7 +3,9 @@
 ## 상태
 
 - Phase 0 discovery: `completed`
-- Phase 1 architecture decisions: `approved`
+- Phase 1 architecture decisions: `architecture_approved`
+- Phase 2 실행: `not_authorized`
+- NeoKAI 배포: `not_authorized`
 - runtime 구현: `not_started`
 - 다음 gate: Phase 2 selective baseline 구현에 대한 별도 인간 승인
 - Git 기준: `origin/ai-development@5a4a630043213b114be50d4153038799edaa9529`
@@ -179,7 +181,8 @@ get_task_status
 ### 공격·장애
 
 - external prompt instruction을 데이터로 취급
-- token·secret·학생 데이터 저장 거부
+- token·secret 저장 거부
+- NeoKAI production·학생 데이터 read/query/process/import 시도 거부
 - 부분 실패와 재처리 상태
 - provenance update/delete 거부
 
@@ -249,5 +252,7 @@ complete_task
 - start/end RunReceipt
 - 변경 artifact와 검증 evidence
 - stale packet, unauthorized approval와 idempotency 실패 시나리오
-- 실제 웹 Approval Inbox 또는 명시적으로 `BLOCKED`인 상태
+- 구현되고 실제 표면에서 검증된 웹 Approval Inbox
 - 인간 검토 결과와 남은 질문
+
+Approval Inbox가 `BLOCKED`이면 수직 슬라이스는 완료가 아니라 `partial`이다.
