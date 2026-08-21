@@ -21,6 +21,7 @@ for variable_name in \
   fi
 done
 unset DATABASE_URL SUPABASE_DB_URL PGHOST PGHOSTADDR PGSERVICE PGSERVICEFILE
+unset PGCTLTIMEOUT
 
 for required_command in python3 git pg_config id mktemp mkdir rm; do
   if ! command -v "${required_command}" >/dev/null 2>&1; then
@@ -71,15 +72,20 @@ server_started=0
 
 cleanup() {
   local cleanup_failed=0
+  local shutdown_confirmed=1
   if [[ "${server_started}" -eq 1 && -n "${pgdata}" ]]; then
     if ! "${pg_bindir}/pg_ctl" \
       -D "${pgdata}" \
       -m immediate \
+      -w \
+      -t 60 \
       stop >/dev/null 2>&1; then
       cleanup_failed=1
+      shutdown_confirmed=0
     fi
   fi
-  if [[ -n "${temp_root}" && -d "${temp_root}" ]]; then
+  if [[ "${shutdown_confirmed}" -eq 1 ]] \
+    && [[ -n "${temp_root}" && -d "${temp_root}" ]]; then
     if ! rm -rf -- "${temp_root}"; then
       cleanup_failed=1
     fi
@@ -140,6 +146,8 @@ if ! "${pg_bindir}/pg_ctl" \
   -D "${pgdata}" \
   -l "${server_log}" \
   -o "-c listen_addresses='' -c unix_socket_directories='${socket_dir}' -c fsync=off -c synchronous_commit=off -c full_page_writes=off" \
+  -w \
+  -t 60 \
   start >"${sql_log}" 2>&1; then
   echo "Legacy replay NOT_VERIFIED: disposable PostgreSQL startup failed." >&2
   exit 2
