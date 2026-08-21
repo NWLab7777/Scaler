@@ -80,7 +80,7 @@ status
 
 결정은 원 요청을 수정하지 않고 별도 append-only event로 남긴다. target version이나 payload hash가 바뀌면 기존 승인은 무효다.
 
-critical 요청은 실행 당시 authority mode, 정책 version, quorum과 독립 검토 유무를 고정한다. 요청에는 `single_human_exception_required=true`를 기록한다. founder 결정과 실행 권한 event가 `single_human_exception_event_id`를 생성하고 종료 RunReceipt가 이를 참조해야 한다. `solo_bootstrap` 실행은 `independent_review=false`다. 미래의 사후 검토는 실행 전 독립 승인이 있었던 것으로 변경할 수 없다.
+critical 요청은 실행 당시 authority mode, 정책 version, quorum과 독립 검토 유무를 고정한다. 요청에는 `single_human_exception_required=true`를 기록한다. founder의 ApprovalDecision이 `single_human_exception_event_id`를 생성하고, ExecutionAuthorization은 이를 참조·검증하며, 종료 RunReceipt는 같은 ID를 참조해야 한다. `solo_bootstrap` 실행은 `independent_review=false`다. 미래의 사후 검토는 실행 전 독립 승인이 있었던 것으로 변경할 수 없다.
 
 ## Approval Inbox와 CLI
 
