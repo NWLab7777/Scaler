@@ -74,7 +74,10 @@ def main() -> int:
 
     require(files[RUNNER], 'load_tracked_migrations', RUNNER)
     for token in (
+        "acceptance_database.sh",
+        "require_acceptance_database",
         "acceptance_roles.sql",
+        'tests/acceptance_roles.sql"\n  "${migration_files[@]}',
         SEED.name,
         ACCEPTANCE.name,
         pathlib.Path(__file__).name,

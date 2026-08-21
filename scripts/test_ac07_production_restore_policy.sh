@@ -10,6 +10,7 @@ python3 "${repo_root}/scripts/check_ac07_portable_restore_contract.py"
 python3 "${repo_root}/scripts/check_ac07_production_restore_policy_contract.py"
 
 source "${repo_root}/scripts/lib/tracked_migrations.sh"
+source "${repo_root}/scripts/lib/acceptance_database.sh"
 load_tracked_migrations "${repo_root}"
 sql_files=(
   "${repo_root}/tests/acceptance_roles.sql"
@@ -22,6 +23,7 @@ sql_files=(
 )
 
 if command -v psql >/dev/null 2>&1 && [[ -n "${DATABASE_URL:-}" ]]; then
+  require_acceptance_database "${DATABASE_URL}"
   psql_args=("${DATABASE_URL}" -v ON_ERROR_STOP=1)
   for sql_file in "${sql_files[@]}"; do
     psql "${psql_args[@]}" -f "${sql_file}"

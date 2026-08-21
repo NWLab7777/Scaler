@@ -74,7 +74,10 @@ def main() -> int:
 
     for token in (
         "load_tracked_migrations",
+        "acceptance_database.sh",
+        "require_acceptance_database",
         "acceptance_roles.sql",
+        'tests/acceptance_roles.sql"\n  "${migration_files[@]}',
         SEED.name,
         ACCEPTANCE.name,
         pathlib.Path(__file__).name,
