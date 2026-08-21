@@ -1,0 +1,110 @@
+# NeoKAI Dev Scaler 권한 계약
+
+## 상태
+
+- governance status: `approved`
+- 구현 상태: `not_implemented`
+- 기준 ADR: [0004-single-founder-authority](../adr/0004-single-founder-authority.md)
+
+## 기준 identity
+
+내부 Actor ID가 기준이다. 외부 계정은 교체 가능한 binding이며 Actor history를 대체하지 않는다.
+
+| Actor | 종류 | 기본 권한 | 금지 |
+|---|---|---|---|
+| `founder` | human | 전체 읽기, 후보, 인간 승인, 운영 관리 | 학생 데이터 반입, 증거 없는 critical 실행 |
+| `agent_cursor` | agent | 할당 packet 읽기, 범위 내 후보·artifact·receipt | approve/reject, 공식 승격, provenance 삭제 |
+| `agent_grok` | agent | 향후 할당 packet·후보·receipt | 기본 외부 쓰기, 승인, secret 접근 |
+| `agent_chatgpt_codex` | agent | 향후 승인 context 읽기, 선택적 후보 | 승인, 기본 외부 쓰기 |
+| service account | service | 단일 adapter 또는 backend scope | 인간 승인, interactive identity 대행 |
+
+각 실행은 별도 Run ID를 사용한다. AI client별 안정적 Actor를 실행마다 새로 만들지 않는다.
+
+## binding 규칙
+
+- Supabase Auth subject, GitHub account와 agent credential을 Actor에 기간 제한 binding한다.
+- 같은 외부 identity가 같은 기간 두 Actor에 binding될 수 없다.
+- 인간과 AI identity type을 서로 binding할 수 없다.
+- binding 생성·회전·철회는 검증자, 근거 hash, 유효 기간을 append-only로 남긴다.
+- 인증 성공은 capability 또는 승인 권한을 자동으로 부여하지 않는다.
+
+## 권한 계산
+
+실제 허용 동작은 다음 교집합이다.
+
+```text
+identity binding
+∩ actor policy
+∩ ContextPacket capabilities
+∩ resource/connector scope
+∩ target version
+∩ unexpired approval (필요한 경우)
+```
+
+하나라도 없거나 불명확하면 거절한다.
+
+## 위험 등급과 승인
+
+| 등급 | 인간 승인 | 증거 |
+|---|---|---|
+| `routine` | founder Mission/packet 범위 또는 단독 승인 | 정상 start/end receipt |
+| `guarded` | exact diff와 version에 대한 founder 승인 | dry-run, rollback, 재조회 |
+| `critical` | `solo_bootstrap`에서는 founder의 명시적 `single_human_exception` | 변경 전 요약/hash, backup, restore/보상 검증, 사후 receipt |
+
+critical에는 파괴적 migration, 대량 삭제, secret/IAM과 production restore가 포함된다. 제2의 인간이 등록된 `multi_human` 모드에서는 서로 다른 두 인간 Actor가 승인해야 한다.
+
+## ApprovalRequest 필수값
+
+```text
+request_id
+request_version
+risk_tier
+requested_by_actor_id
+human_approver_actor_ids
+target_system / target_object / expected_version
+before_summary / after_summary / diff_hash
+source_revision_refs
+rollback_or_supersede_plan
+precondition_evidence_refs
+expires_at
+status
+```
+
+결정은 원 요청을 수정하지 않고 별도 append-only event로 남긴다. target version이나 payload hash가 바뀌면 기존 승인은 무효다.
+
+## Approval Inbox와 CLI
+
+웹 Inbox가 정상 승인 표면이다. Inbox는 대상, 변경 전후, 출처, 위험, rollback, 만료와 Actor binding을 표시한다.
+
+CLI는 다음으로 제한한다.
+
+- Inbox 장애 시 복구
+- 짧은 TTL의 break-glass
+- approval 상태와 receipt 조회
+
+CLI는 웹 정책을 우회하지 않는다. GitHub 댓글, 채팅 문구와 agent 자기 보고는 승인 이벤트가 아니다.
+
+## break-glass
+
+founder만 시작할 수 있으며 reason, target, scope, TTL과 실행 결과를 기록한다. 작업 뒤 credential/scope를 폐기하고 실제 상태를 재조회한다. 제2 인간이 생긴 뒤에는 독립 사후 검토 전까지 사건을 닫지 않는다.
+
+break-glass로도 다음은 허용되지 않는다.
+
+- AI에 승인 권한 부여
+- provenance 물리 삭제
+- NeoKAI 학생 데이터 반입
+- Dev Scaler와 NeoKAI runtime의 credential/DB 통합
+
+## 외부 쓰기
+
+connector 쓰기는 해당 connector 결정이 `deferred`인 동안 전부 금지한다. 향후 활성화 시에도 정확한 target/version/diff, idempotency key와 승인 만료가 필요하다. 성공 응답을 받지 못하면 중복 호출 전에 외부 객체를 재조회한다.
+
+## 필수 권한 테스트
+
+- AI의 approve/reject/official promotion 거부
+- packet Actor와 호출 Actor 불일치 거부
+- 만료·철회된 binding 거부
+- 승인 이후 target version 변경 시 거부
+- 같은 외부 identity의 중첩 binding 거부
+- critical 사전 증거 누락 시 거부
+- `multi_human`에서 같은 인간의 중복 승인 거부

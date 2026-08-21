@@ -3,11 +3,11 @@
 ## 문서 상태
 
 - epistemic status: `proposed`
-- governance status: `candidate`
+- governance status: `approved_core + deferred_connectors`
 - 근거:
   - 업로드된 NeoKAI Dev Scaler 설계 패키지 `0.1.0`
   - `origin/ai-development@5a4a630043213b114be50d4153038799edaa9529`
-- 주의: 목표 기준 정보 지도와 기존 Vernier 구현의 매핑을 함께 설명한다. Phase 1에서 인간이 검토할 권한 계약 초안이다.
+- 주의: 핵심 기준 정보와 권한 경계는 Phase 1 ADR로 승인됐다. 외부 connector 대상·projection은 계속 연기돼 있다.
 
 ## 기본 원칙
 
@@ -24,13 +24,13 @@
 
 | 정보 | 기존 기준 위치 | 상태 |
 |---|---|---|
-| 기존 Vernier Scaler 코드·migration·tests | Git `ai-development@5a4a630...` | `observed` |
+| 기존 Vernier Scaler 코드·migration·tests | Git `ai-development@5a4a630...` | `observed + adopted_as_git_ancestry` |
 | 기존 지식 원장과 승인 전환 | 해당 브랜치의 Supabase migration | `observed` |
 | 기존 MCP 도구 계약 | `supabase/functions/scaler-mcp/index.ts` | `observed` |
 | 기존 runtime·배포 관측 | `docs/runtime-governance.md`, `docs/evidence/*` | 역사적 evidence |
-| NeoKAI 목표 계약 | `docs/dev-scaler/*`와 입력 패키지 | `proposed + candidate` |
+| NeoKAI 목표 계약 | `docs/dev-scaler/*`와 ADR | 핵심 경계 `approved`, runtime `not_implemented` |
 
-기존 구현은 NeoKAI의 공식 결정 원장이 아니다. 재사용 결정 전에는 historical implementation source로 취급한다. 특히 `docs/evidence/*`는 특정 시점의 관측이며 현재 운영 상태의 자동 증명이 아니다.
+기존 구현은 NeoKAI의 공식 결정 원장이 아니다. Git ancestry와 계약 참고 자료로 채택했지만 DB migration은 historical implementation source다. 특히 `docs/evidence/*`는 특정 시점의 관측이며 현재 운영 상태의 자동 증명이 아니다.
 
 ## 기준 시스템
 
@@ -74,7 +74,7 @@ candidate | proposed | approved | rejected | deferred | superseded | retracted
 | epistemic | `unknown`, `observed`, `inferred`, `disputed` | 기존 값 + `proposed`, `validated` |
 | governance | `candidate`, `proposed`, `approved`, `rejected`, `deferred`, `superseded` | 기존 값 + `retracted` |
 
-enum 확장은 기존 migration을 수정하지 않고 새 forward migration으로 제안해야 한다. 실제 확장 여부는 ADR과 테스트로 결정한다.
+목표 enum은 ADR-0003에서 승인됐다. 기존 migration을 수정하지 않고 새 NeoKAI baseline에서 정의하며 테스트로 검증한다.
 
 ## Source와 Projection의 최소 식별자
 
@@ -125,13 +125,12 @@ last_sync_run_id
 | Miro에서 승인된 Decision 도형이 이동됨 | 시각적 변경으로 기록할 수 있으나 공식 상태는 유지 |
 | 외부 쓰기 응답을 잃음 | 재시도 전 외부 객체를 재조회하고 실제 반영 여부를 receipt로 기록 |
 
-## 승인 필요 사항
+## 남은 승인 필요 사항
 
-이 지도는 다음이 승인되기 전까지 공식 권한 계약이 아니다.
+핵심 권한 계약은 ADR-0001~0004가 기준이다. 다음 외부 연결 세부사항은 아직 공식 계약이 아니다.
 
-- `ai-development`를 최종 구현 기준으로 채택하는 방식
-- 기존 원장 테이블·RPC의 재사용·archive 경계
-- 원장과 GitHub/Airtable/Notion/Miro의 최종 책임 범위
-- 인간 승인 actor와 승인 표면
-- 원문 보존·감사 기간
-- 외부 projection과 conflict resolution 절차
+- Airtable/Notion/Miro의 대상 객체와 실제 쓰기 범위
+- 외부 원문 보존·감사 기간
+- 외부 projection과 conflict resolution UI
+- remote MCP hosting과 Grok credential
+- 미래 제2 인간 Actor의 실제 identity

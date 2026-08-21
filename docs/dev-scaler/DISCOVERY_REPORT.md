@@ -11,6 +11,8 @@
 - 기존 구현 기준 후보: `origin/ai-development@5a4a630043213b114be50d4153038799edaa9529`
 - 작업 브랜치: `cursor/phase0-dev-scaler-6e38`
 
+> 후속 결정: 이 문서는 Phase 0 시점의 역사적 조사 기록이다. 2026-08-21 Phase 1에서 `ai-development@5a4a630...`을 Git ancestry 기준으로 채택하고 selective DB baseline을 승인했다. 현재 결정은 [ADR-0002](../adr/0002-implementation-baseline.md)를 따른다.
+
 ## 정정 요약
 
 최초 조사는 기본 브랜치 `main`만 기준으로 수행해 기존 구현이 없다고 잘못 추론했다. 이후 사용자가 알려준 `ai-development`를 조사한 결과, 이 브랜치에는 Supabase/PostgreSQL 지식 원장, 원격 MCP, Auth onboarding, Notion 수집, 운영·복구 스크립트와 대규모 수용 테스트가 존재한다.

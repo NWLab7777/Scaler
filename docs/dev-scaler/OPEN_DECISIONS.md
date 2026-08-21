@@ -1,165 +1,151 @@
-# NeoKAI Dev Scaler 결정 대기 목록
+# NeoKAI Dev Scaler 결정 기록
 
-## 문서 상태
+## 상태
 
-- 기준 시각: 2026-08-21 UTC
-- epistemic status: `observed` 또는 `proposed`
-- governance status: 항목별 표기
-- 원칙: 사용자가 미룬 결정을 임의 기본값으로 확정하지 않는다.
+- 기준일: 2026-08-21 UTC
+- Phase 1 핵심 결정: `approved`
+- 외부 connector·remote hosting 결정: `deferred`
+- 원칙: 연기된 결정을 임의 기본값으로 구현하지 않는다.
 
 ## 확정된 결정
 
-### DS-D001 — 기존 Scaler 저장소 인플레이스 전환
+| ID | 결정 | 상태 | 상세 |
+|---|---|---|---|
+| DS-D001 | 현재 `NWLab7777/Scaler` 저장소를 NeoKAI Dev Scaler로 전환 | `approved` | [ADR-0001](../adr/0001-dev-scaler-boundary.md) |
+| DS-D001A | 업로드 설계 패키지 `0.1.0`을 설계 입력으로 사용 | `approved` | 패키지 제안 전체의 자동 승인은 아님 |
+| DS-D002 | feature branch와 PR을 사용하고 merge/release는 인간 동작으로 유지 | `approved` | 작업 브랜치 `cursor/neokai-dev-scaler-6e38` |
+| DS-D002A | `ai-development@5a4a630...`을 Git 구현 기준으로 채택 | `approved` | Phase 0의 후보 상태를 종료 |
+| DS-D004A | Supabase PostgreSQL/Auth/private Storage/Edge Function stack 유지 | `approved` | 새 NeoKAI 환경에서 재구성 |
+| DS-D004B | 기존 Vernier Supabase/Vercel 환경 동결 | `approved` | code/history만 계승, data/credential 복제 금지 |
+| DS-D006 | 작은 웹 Approval Inbox를 기본 표면으로 사용 | `approved` | CLI는 복구·break-glass 전용 |
+| DS-D007 | 내부 Actor ID를 기준 identity로 사용 | `approved` | 외부 계정은 교체 가능한 binding |
+| DS-D007A | client별 안정적 AI Actor + 실행별 Run ID | `approved` | Cursor, Grok, ChatGPT/Codex |
+| DS-D010 | 위험 등급 기반 단일 창업자 권한 모델 | `approved` | [ADR-0004](../adr/0004-single-founder-authority.md) |
+| DS-D011 | ContextPacket은 작업 실행 단위, 기본 TTL 6시간 | `approved` | commit·source·승인 변경 시 즉시 무효 |
+| DS-D012 | candidate는 기본 packet에서 제외 | `approved` | 요청 시 상태·출처와 함께 별도 영역 |
+| DS-D013 | 모든 실행에 start/end receipt | `approved` | 중요한 중간 단계만 checkpoint |
+| DS-D014 | 실행 완료와 산출물 승인 상태 분리 | `approved` | `completed + candidate` 허용 |
+| DS-D015 | `ai-development`에서 통합 브랜치를 만들고 Phase 0 문서만 이식 | `implemented` | Git ancestry 확인 |
+| DS-D016 | legacy migration을 불변 보존하고 selective NeoKAI baseline 생성 | `approved` | 전체 replay는 격리 분석/CI만 |
+| DS-D017 | 첫 baseline을 최소 control-plane 계약으로 제한 | `approved` | [ADR-0002](../adr/0002-implementation-baseline.md) |
+| DS-D017A | 넓은 governance 모듈은 향후 확장 후보로 보존 | `deferred` | [LEGACY_REUSE_MAP](LEGACY_REUSE_MAP.md) |
 
-- governance status: `approved`
-- epistemic status: `observed`
-- 질문: 기존 Scaler를 확장할지 별도 NeoKAI Dev Scaler 저장소를 만들지?
-- 결정: 현재 `NWLab7777/Scaler` 저장소를 NeoKAI Dev Scaler로 전환한다.
-- 근거: 2026-08-21 09:37 UTC 사용자 메시지 “전환 진행”
-- 영향:
-  - 기존 Git 이력을 보존한다.
-  - `ai-development`의 기존 원장·MCP·Auth·테스트 구현을 재사용 후보로 평가한다.
-  - 기존 Vernier 중심 제품 정체성은 NeoKAI Dev Scaler에 맞게 특수화한다.
-  - 기존 production 환경과 evidence는 이름만 바꿔 재사용하지 않는다.
-- 제한: NeoKAI 제품 런타임을 이 저장소에 포함한다는 결정은 아니다.
+### DS-D001A 패키지 근거
 
-### DS-D001A — 업로드 설계 패키지를 Phase 0 입력으로 사용
+```text
+file: neokai-dev-scaler-cursor-prompt-package_ca07.zip
+version: 0.1.0
+sha256: 815be1ec52fbba1e6d850446011849b1411687c991a82f0f759d5f16170bf9cc
+```
 
-- governance status: `approved`
-- epistemic status: `observed`
-- 결정: 업로드된 `neokai-dev-scaler-cursor-prompt-package_ca07.zip`을 전환 설계 입력으로 사용한다.
-- 패키지 버전: `0.1.0`
-- SHA-256: `815be1ec52fbba1e6d850446011849b1411687c991a82f0f759d5f16170bf9cc`
-- 근거: 2026-08-21 09:37 UTC 사용자 메시지의 패키지 지정
-- 제한:
-  - 패키지의 모든 설계 제안이 자동으로 승인된 것은 아니다.
-  - 패키지 내용은 현재 저장소 구현 상태의 증거가 아니다.
-  - Phase별 권한 게이트와 후속 인간 검토를 유지한다.
+패키지는 목표 계약의 source이며 저장소 구현 또는 현재 배포 상태의 증거가 아니다.
 
-### DS-D002 — 대상 저장소와 기본 브랜치
+### DS-D015 Git 기준선 결과
 
-- 대상 저장소:
-  - governance status: `approved` — DS-D001의 전환 대상
-  - epistemic status: `observed`
-  - 값: `https://github.com/NWLab7777/Scaler`
-- 기본 브랜치:
-  - governance status: `candidate`
-  - epistemic status: `observed`
-  - 값: `main`
-- 작업 정책:
-  - governance status: `proposed`
-  - feature branch와 PR을 사용하고 merge/release는 별도 인간 동작으로 남긴다.
-- 근거: 현재 저장소 메타데이터와 DS-D001
-- 미확인: branch protection, required checks, Grok Bot의 repository scope
+```text
+parent baseline:
+  origin/ai-development@5a4a630043213b114be50d4153038799edaa9529
 
-### DS-D002A — `ai-development`를 구현 기준 후보로 사용
+integration branch:
+  cursor/neokai-dev-scaler-6e38
 
-- governance status: `approved`
-- epistemic status: `observed`
-- 결정: `origin/ai-development@5a4a630043213b114be50d4153038799edaa9529`을 Phase 0 재조사와 재사용 계획의 구현 기준 후보로 사용한다.
-- 근거: 2026-08-21 10:05 UTC 사용자 메시지
-- 의미:
-  - 기존 구현이 없다는 전제를 철회한다.
-  - 원장·Auth·승인·MCP·테스트의 재사용 가능성을 파일과 계약 단위로 평가한다.
-  - `main`과 기존 Phase 0 문서를 이 기준에 맞춰 정정한다.
-- 제한:
-  - `ai-development`를 최종 기준 브랜치로 승인한 것은 아니다.
-  - `main` 병합, checkout, 배포 또는 기존 production 재사용을 승인한 것은 아니다.
-  - 기존 Vernier 의사결정과 배포 evidence가 NeoKAI 공식 결정으로 승격되는 것은 아니다.
+cherry-picked Phase 0 commits:
+  d6ef900 -> 36dce01
+  27cec2a -> fbf1bb5
+  b88189e -> 31c9c15
+```
 
-## 사용자가 연기한 결정
+이 결과는 `main` merge, release 또는 production 배포 승인이 아니다.
 
-### DS-D003 — 외부 설계 도구 대상 범위
+### DS-D016/017 DB baseline
 
-- governance status: `deferred`
-- 포함:
-  - Airtable base/table 현재성 및 쓰기 승인자
-  - Notion parent/page allowlist와 projection 위치
-  - Miro team/board/frame과 시각화 규약
-- 현재 기본 동작: connector 구현·쓰기 없음
-- 재개 조건: 사용자가 연결과 대상 ID를 제공
-- 권장 시작점: 각 서비스 read-only, 선택된 객체 한 개, 전체 workspace crawl 금지
+첫 baseline:
 
-### DS-D004 — 구현 스택과 배포 대상
+- Actor/ActorBinding
+- Mission
+- Source/SourceRevision
+- ContextPacket
+- RunReceipt
+- ApprovalRequest/Decision
+- ConnectorBinding
+- ProjectionBinding
+- SyncRun/SyncConflict
 
-- governance status: `deferred`
-- 관찰된 기존 스택:
-  - Supabase PostgreSQL 17
-  - Supabase Auth, private Storage, Edge Functions
-  - TypeScript와 Vite Auth onboarding
-  - SQL/Python/Shell acceptance suite
-- 포함:
-  - 기존 스택 유지·축소·교체 여부
-  - 새 NeoKAI Dev Scaler Supabase project와 migration 전략
-  - 로컬 MCP transport
-  - 원격 MCP hosting, domain, secret store, 비용 경계
-- 현재 기본 동작: 런타임 파일과 의존성을 추가하지 않음
-- 권장 기본값: 기존 schema-first PostgreSQL 계약을 우선 재사용하되 Vernier project·credential·actor UUID·allowlist는 분리한다.
-- 재개 조건: Phase 1 아키텍처 검토 또는 Phase 2 구현 전
+첫 baseline에서 제외:
 
-### DS-D005 — Grok Bot 참여 방식
+- Claim/temporal graph
+- 평가 version·session·holdout·calibration
+- maintenance/repair/rollback
+- canonical export/restore와 backup governance
+- runtime query/proposal grant
+- Dreaming과 U02/U03/U04
+
+제외 기능은 코드 주석이나 빈 table로 미리 만들지 않는다. legacy migration과 채택 조건을 재사용 지도에 남기고, 실제 필요 시 새 forward migration으로 구현한다.
+
+### DS-D010 단일 창업자 권한
+
+현재 모드는 `solo_bootstrap`이다.
+
+- routine: founder Mission/packet 범위 또는 단독 승인
+- guarded: exact diff, dry-run과 rollback을 포함한 founder 승인
+- critical: founder의 명시적 `single_human_exception`, 변경 전 요약/hash, backup·restore/보상 증거와 사후 receipt
+- 미래 공동창업자 또는 적격 인간이 등록되면 `multi_human`으로 전환하고 critical 작업에 두 인간 승인을 요구
+- AI와 founder의 두 번째 세션은 제2의 인간으로 인정하지 않음
+
+## 연기된 결정
+
+### DS-D003 — 외부 설계 도구
 
 - governance status: `deferred`
-- 포함:
-  - GitHub App/plugin 권한
-  - 원격 MCP transport와 인증 discovery
-  - actor credential과 scope
-  - 허용 branch/PR 작업
-- 현재 기본 동작: Grok 연결·배포 없음
-- 권장 권한:
-  - allow: assigned approved context, candidate, artifact binding, RunReceipt
-  - conditional: 지정 branch/PR 작업
-  - deny: approve/reject, official promotion, provenance delete, 직접 외부 projection
-- 재개 조건: 검증된 로컬 수직 슬라이스와 공개 HTTPS 배포 대상 확보 후
+- Airtable base/table 현재성 및 쓰기 승인자
+- Notion parent/page allowlist와 projection 위치
+- Miro team/board/frame과 시각화 규약
+- 현재 동작: connector 구현·쓰기 없음
+- 재개 조건: 사용자가 대상 ID와 연결 범위를 제공
 
-## Phase 1 전에 필요한 결정
+### DS-D004C — 원격 MCP 배포
 
-### DS-D006 — 인간 승인 표면
+- governance status: `deferred`
+- hosting provider, domain, OAuth provider, secret store, rate limit과 비용 경계
+- 현재 동작: 기존 Vernier MCP를 NeoKAI endpoint로 사용하지 않음
+- 재개 조건: 로컬 수직 슬라이스와 새 Auth 정책 검증
 
-- governance status: `proposed`
-- 질문: 한 명 운영자가 승인 요청을 어디에서 검토하고 전환할 것인가?
-- 선택지:
-  1. 기존 Supabase Auth onboarding과 domain RPC를 단일 운영자용으로 특수화
-  2. CLI
-  3. 작은 웹 approval inbox
-- 기존 자산: Auth onboarding, actor binding, grant request/review/confirm과 exact-hash consent
-- 권장 기본값: 기존 Auth·actor binding을 보안 자산으로 재사용하고, 3인 교차승인 규칙은 단일 창업자+break-glass 정책으로 새 ADR을 만든다. GitHub 댓글은 승인 원장으로 사용하지 않는다.
-- 필요한 이유: AI actor와 인간 actor의 권한 경계를 ADR에 고정해야 한다.
+### DS-D005 — Grok Bot 참여
 
-### DS-D007 — Actor identity
+- governance status: `deferred`
+- GitHub App/plugin 권한, HTTPS MCP transport, client credential과 branch/PR 범위
+- 기본 deny: approve/reject, official promotion, provenance delete, 직접 connector write
+- 재개 조건: 검증된 remote MCP와 최소 capability profile
 
-- governance status: `proposed`
-- 질문: 인간과 각 에이전트를 어떤 identity로 구분할 것인가?
-- 기존 자산: Supabase Auth `sub`와 append-only `actor_auth_bindings`, active session 확인
-- 권장 기본값: 기존 Auth binding 패턴을 재사용하되 Vernier 고정 UUID를 제거한다. 인간 창업자와 각 에이전트는 별도 identity와 최소 scope를 사용한다.
-- 필요한 이유: 승인, 감사 로그, packet audience와 receipt actor 검증에 필요하다.
+### DS-D008 — 외부 원문 보존
 
-### DS-D008 — 원문 보존 범위
+- governance status: `deferred`
+- 제안 기본값: 필요한 발췌, hash, 외부 ID/URL과 revision metadata
+- connector 범위 결정 전 원문 전체 복제 금지
 
-- governance status: `proposed`
-- 질문: Notion, Miro, Airtable 원문을 원장에 어느 정도 저장할 것인가?
-- 권장 기본값: 필요한 발췌, hash, 외부 ID/URL, revision metadata만 저장한다.
-- 필요한 이유: 민감정보·대용량 원문·프롬프트 인젝션 노출을 줄인다.
+### DS-D009 — 보존 기간
 
-### DS-D009 — 보존·감사 정책
+- governance status: `deferred`
+- provenance와 승인 event는 장기 append-only 제안
+- 상세 실행 로그는 비밀 제거 후 기간 제한 제안
+- 실제 기간은 비용·법적 요구와 backup 설계 후 결정
 
-- governance status: `proposed`
-- 질문: SourceRevision, 승인 전환, RunReceipt와 상세 실행 로그를 얼마나 보존할 것인가?
-- 권장 기본값: provenance와 승인 이벤트는 장기 append-only로 유지하고, 상세 로그는 비밀·민감정보 제거 후 기간을 제한한다.
+### DS-D018 — 제2 인간 등록
 
-## 결정하지 않은 설계
+- governance status: `deferred`
+- 후보: 미래 공동창업자 또는 별도 지정된 적격 검토자
+- 결정 필요: identity 검증자, critical scope, quorum과 기존 `single_human_exception` 사후 검토 순서
+- AI agent와 같은 사람의 보조 계정은 후보가 아님
 
-다음은 업로드 패키지에 제안되어 있으나 아직 인간 승인된 ADR이 아니다.
+## Phase 2 구현 전에 확인할 사항
 
-- 전체 핵심 엔터티 집합
-- 기존 Supabase/PostgreSQL 스택의 최종 채택과 migration 전략
-- `ai-development`를 `main`에 통합하는 방법
-- MCP 도구 이름과 입력 스키마
-- ContextPacket TTL 정책
-- 승인 token 형식
-- conflict resolution UI
-- remote MCP 인증 공급자
-- connector별 projection 정책
+다음은 아키텍처 재결정이 아니라 승인된 ADR의 구현 상세 검토다.
+
+- legacy migration hash manifest와 격리 경로
+- 새 baseline의 실제 table/RPC 이름과 canonical hash 형식
+- 새 Supabase project ref와 secret 주입 경로
+- founder Auth bootstrap과 agent credential 방식
+- schema fingerprint와 negative test 목록
 
 ## 결정 기록 형식
 
@@ -173,6 +159,6 @@ Why:
 Source revisions:
 Approved by:
 Approved at:
-Review trigger/date:
-Affected artifacts/design nodes:
+Review trigger:
+Affected artifacts:
 ```

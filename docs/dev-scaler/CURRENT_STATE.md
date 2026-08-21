@@ -3,10 +3,11 @@
 ## 문서 상태
 
 - 관찰 기준: 2026-08-21 UTC
-- 허용 단계: `PHASE_0_DISCOVERY_ONLY`
-- governance status: `candidate`
+- 완료 단계: `PHASE_1_ARCHITECTURE`
+- governance status: `approved` (ADR 핵심 경계)
 - 기본 브랜치 기준 커밋: `e7ebbec7430cd2bc10154d9b09fc21a289637d85`
-- 기존 구현 기준 후보: `origin/ai-development@5a4a630043213b114be50d4153038799edaa9529`
+- 기존 구현 기준: `origin/ai-development@5a4a630043213b114be50d4153038799edaa9529`
+- 통합 브랜치: `cursor/neokai-dev-scaler-6e38`
 
 ## 확인된 구성값
 
@@ -15,7 +16,8 @@ target_repo_url: "https://github.com/NWLab7777/Scaler"
 target_default_branch: "main"
 existing_scaler_repo_or_path: "/workspace"
 existing_scaler_implementation_ref: "origin/ai-development@5a4a630043213b114be50d4153038799edaa9529"
-implementation_baseline_status: "CANDIDATE"
+implementation_baseline_status: "APPROVED_GIT_ANCESTRY"
+database_baseline_strategy: "SELECTIVE_CLEAN_BASELINE"
 github_org_or_owner: "NWLab7777"
 miro_team_or_board: "UNKNOWN"
 notion_workspace_or_parent_page: "UNKNOWN"
@@ -27,7 +29,8 @@ airtable_registry_tables:
   edges: "tbl8WeiwbhStpXTDi"
   shared_names: "tblWd8n41Ef5iCPjS"
 deployment_target_for_remote_mcp: "UNKNOWN"
-allowed_phase: "PHASE_0_DISCOVERY_ONLY"
+completed_phase: "PHASE_1_ARCHITECTURE"
+next_phase_requires_approval: "PHASE_2_SELECTIVE_BASELINE"
 ```
 
 ## Observed
@@ -47,6 +50,10 @@ allowed_phase: "PHASE_0_DISCOVERY_ONLY"
 | Mission, ContextPacket과 통합 RunReceipt는 동등한 계약으로 존재하지 않는다 | `observed` | branch code/schema 검색 |
 | 사용자는 현재 저장소의 NeoKAI Dev Scaler 전환을 지시했다 | `observed` | 2026-08-21 09:37 UTC 사용자 메시지 |
 | 사용자는 `ai-development`를 구현 기준 후보로 삼도록 지시했다 | `observed` | 2026-08-21 10:05 UTC 사용자 메시지 |
+| 사용자는 `ai-development`에서 통합 브랜치를 만들고 Phase 0 문서만 이식하도록 결정했다 | `observed` | 2026-08-21 설계 인터뷰 |
+| 현재 통합 브랜치는 `ai-development@5a4a630...`을 merge base로 가지며 Phase 0 문서 3개 커밋이 뒤따른다 | `validated` | `git merge-base`, `git log` |
+| 새 DB는 legacy migration replay 대신 최소 selective baseline을 사용한다 | `observed` | 2026-08-21 사용자 결정, ADR-0002 |
+| Supabase/PostgreSQL/Auth/Storage/Edge Function stack을 새 환경에서 유지한다 | `observed` | 2026-08-21 사용자 결정 |
 | 설계 입력 패키지 버전은 `0.1.0`이다 | `observed` | 업로드 ZIP의 `package-manifest.json` |
 | 현재 Cursor 세션은 GitHub 저장소와 Notion을 읽을 수 있다 | `observed` | Git/CLI와 Notion MCP 최소 읽기 probe |
 | Airtable, Miro, 기존 Scaler MCP는 현재 Cursor 세션에서 연결돼 있지 않다 | `observed` | MCP tool discovery 결과 |
@@ -65,7 +72,7 @@ allowed_phase: "PHASE_0_DISCOVERY_ONLY"
 
 ## Proposed
 
-다음은 기존 구현 위에 적용할 검토 대상 설계다.
+다음 핵심 경계는 Phase 1 ADR로 승인됐다. 외부 connector의 실제 대상과 배포는 계속 연기돼 있다.
 
 - GitHub: 코드와 버전 관리 설계 산출물의 기준점
 - Dev Scaler Ledger: provenance, 상태 전환, 승인, ContextPacket, RunReceipt, binding의 기준점
@@ -74,7 +81,7 @@ allowed_phase: "PHASE_0_DISCOVERY_ONLY"
 - Miro: 선택된 아이디어·관계 시각화 source/projection
 - NeoKAI Runtime: Dev Scaler와 코드·DB·비밀값·배포·권한이 분리된 별도 시스템
 
-`ai-development`는 구현 기준 **후보**다. 최종 기준 브랜치, 스키마 재사용 범위, 별도 Supabase project와 migration strategy는 Phase 1 ADR 검토 전에는 승인된 아키텍처로 해석하지 않는다.
+`ai-development@5a4a630...`은 Git ancestry 기준으로 채택됐다. 새 NeoKAI Supabase 프로젝트는 기존 66개 migration을 replay하지 않고 검토된 최소 계약의 새 migration chain을 사용한다. 현재 root `supabase/`는 legacy 경로이므로 격리 전에는 NeoKAI 프로젝트에 배포하지 않는다.
 
 ### 기존 구현과 목표 계약의 현재 매핑
 
@@ -82,30 +89,28 @@ allowed_phase: "PHASE_0_DISCOVERY_ONLY"
 |---|---|---|
 | Actor | `actors`, `actor_auth_bindings` | `reuse_with_specialization` |
 | Source / SourceRevision | `sources`, `source_revisions`, artifact hash | `reuse` |
-| Claim | claim revision과 approved-current view | `reuse_with_status_extension` |
+| Claim | claim revision과 approved-current view | `deferred_governance_module` |
 | Decision | decision set/plan option/selection에 분산 | `map_or_specialize` |
-| ApprovalRequest | query/proposal/U02 등 도메인별 request | `generalize_or_map` |
+| ApprovalRequest | query/proposal/U02 등 도메인별 request | `new_common_contract_with_legacy_patterns` |
 | ContextPacket | 동등 계약 없음 | `new` |
 | RunReceipt | 실행·query·evidence 테이블에 분산 | `consolidate` |
-| ConnectorBinding / SyncRun | Notion source와 capture 계약 일부 | `extend` |
+| ConnectorBinding / SyncRun | Notion source와 capture 계약 일부 | `new_minimal_contract` |
 | DesignNode | Airtable adapter 없음 | `new_after_discovery` |
 
 ## Unknown / Deferred
 
 | 항목 | 상태 | 다음 확인 시점 |
 |---|---|---|
-| `ai-development`를 최종 구현 기준 브랜치로 채택할지 | `proposed` | Phase 1 ADR |
-| 기존 Supabase/PostgreSQL/TypeScript/Vite 스택을 유지할지 | `deferred` | 사용자가 스택 결정을 재개할 때 |
-| 기존 migration을 가져오는 방식 | `unknown` | branch/baseline ADR |
-| 새 NeoKAI Dev Scaler Supabase project | `unknown` | 배포 경계 결정 시 |
+| legacy migration의 실제 격리 경로와 hash manifest | `implementation_detail` | Phase 2A |
+| 새 NeoKAI Dev Scaler Supabase project ref | `unknown` | Phase 2 환경 생성 시 |
 | 원격 MCP 배포 대상과 도메인 | `deferred` | Phase 5 이전 |
 | Grok Bot 인증·transport·GitHub 권한 | `deferred` | Grok 연결 결정 재개 시 |
 | Airtable base/table의 현재 스키마 | `deferred` | Airtable read-only 연결 후 |
 | Notion parent/page allowlist | `deferred` | Notion connector 단계 전 |
 | Miro team/board/frame | `deferred` | Miro connector 단계 전 |
-| actor identity 공급자 | `unknown` | Phase 1 권한 ADR 전 |
-| 인간 승인 표면 | `unknown` | Phase 1 권한 ADR 전 |
-| 1인 운영에서 복구·break-glass 승인 방식 | `unknown` | Phase 1 권한 ADR 전 |
+| founder Auth provider의 실제 project 설정 | `unknown` | Phase 2 Auth bootstrap |
+| 웹 Approval Inbox framework/hosting | `unknown` | Inbox 구현 전 |
+| 제2 인간의 실제 identity | `deferred` | 공동창업자 또는 적격 검토자 지정 시 |
 | provenance·감사 로그 보존 기간 | `unknown` | 운영 정책 결정 시 |
 | NeoKAI 제품 저장소와 실제 배포 경계 | `unknown` | NeoKAI 대상 정보가 제공될 때 |
 | 기존 production endpoint와 DB의 현재 상태 | `unknown` | 별도 승인된 운영 점검 시 |
@@ -116,12 +121,14 @@ allowed_phase: "PHASE_0_DISCOVERY_ONLY"
 제품 브리프/논리 계약 입력       observed
 main 브랜치 발견                completed
 ai-development 기존 구현 발견   completed
-Phase 0 문서                    candidate
-Phase 1 아키텍처 ADR             not_started
+Phase 0 문서                    completed
+Phase 1 아키텍처 ADR             approved
+Git 기준선 통합                 completed
+Selective DB baseline           not_started
 기존 Vernier 원장                implemented_on_ai_development
 기존 원격 MCP                   implemented_on_ai_development
 기존 Notion collector           implemented_on_ai_development
-NeoKAI 권한 특수화              not_started
+NeoKAI 권한 논리 계약            approved_not_implemented
 Mission                        not_started
 ContextPacket                   not_started
 통합 RunReceipt                 not_started
