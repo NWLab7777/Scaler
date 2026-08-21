@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "authorization_id": "neokai-phase2b-core-bootstrap",
+  "phase": "2B-Core",
+  "base_commit": "59dfce1d2c3fdaf95bc73f15df2d4d3a1600e32e",
+  "successor_of": {
+    "phase": "2A",
+    "contract": "neokai/orchestrator-paths.json",
+    "base_commit": "59dfce1d2c3fdaf95bc73f15df2d4d3a1600e32e"
+  },
+  "migration_root": "neokai/supabase/migrations",
+  "authorized_migration_count": 1,
+  "authorized_migrations": [
+    {
+      "path": "neokai/supabase/migrations/20260821130000_phase2b_core.sql",
+      "sha256": "1a008bd729b31d9a47da969d701b6a1968a4b119485c5e0a4d709daab08a8f73"
+    }
+  ],
+  "authorized_entities": [
+    "Actor",
+    "ActorBinding",
+    "Mission",
+    "Source",
+    "SourceRevision",
+    "ContextPacket",
+    "RunReceipt",
+    "ApprovalRequest",
+    "ApprovalDecision",
+    "ExecutionAuthorization"
+  ],
+  "prohibited_scope": [
+    "ConnectorBinding",
+    "ProjectionBinding",
+    "SyncRun",
+    "SyncConflict",
+    "external_connectors",
+    "deployment",
+    "remote_project_link",
+    "edge_functions",
+    "oauth",
+    "storage",
+    "mcp",
+    "buzz",
+    "grok",
+    "github_mutation"
+  ],
+  "remote_project_link_authorized": false,
+  "deployment_authorized": false,
+  "termination_condition": "superseded by an approved Phase 2C authorization",
+  "preserves_phase2a_legacy_contract": true
+}

@@ -38,7 +38,9 @@ PHASE2B_AUTHORIZATION_ID = "neokai-phase2b-core-bootstrap"
 PHASE2B_MIGRATION_PATH = (
     "neokai/supabase/migrations/20260821130000_phase2b_core.sql"
 )
-PHASE2B_MIGRATION_SHA256: str | None = None
+PHASE2B_MIGRATION_SHA256: str | None = (
+    "1a008bd729b31d9a47da969d701b6a1968a4b119485c5e0a4d709daab08a8f73"
+)
 PHASE2B_ENTITIES = (
     "Actor",
     "ActorBinding",
