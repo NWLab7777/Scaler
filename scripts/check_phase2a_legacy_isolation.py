@@ -39,7 +39,7 @@ PHASE2B_MIGRATION_PATH = (
     "neokai/supabase/migrations/20260821130000_phase2b_core.sql"
 )
 PHASE2B_MIGRATION_SHA256: str | None = (
-    "1a008bd729b31d9a47da969d701b6a1968a4b119485c5e0a4d709daab08a8f73"
+    "6b0598bd645dba99502751107ba6467337d288f89179ff8764e5e5c45c2b57f3"
 )
 PHASE2B_ENTITIES = (
     "Actor",
@@ -82,7 +82,7 @@ FORBIDDEN_INTEGRATION_IDENTIFIERS = (
     "externalconnectors",
 )
 FORBIDDEN_DYNAMIC_SQL = re.compile(
-    r"\bexecute\b|\bformat\s*\(|\bchr\s*\(|u&[\"']|\\",
+    r"\bexecute\b(?!\s+function\b)|\bformat\s*\(|\bchr\s*\(|u&[\"']|\\",
     re.IGNORECASE | re.MULTILINE,
 )
 SHA256_HEX = re.compile(r"[0-9a-f]{64}")

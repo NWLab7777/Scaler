@@ -1284,10 +1284,10 @@ security definer
 set search_path = pg_catalog, neokai
 as $$
 declare
-  authorization neokai.execution_authorizations%rowtype;
+  authorization_record neokai.execution_authorizations%rowtype;
   request neokai.approval_requests%rowtype;
 begin
-  select * into authorization
+  select * into authorization_record
   from neokai.execution_authorizations
   where id = authorization_id;
   if not found then
@@ -1296,24 +1296,25 @@ begin
   end if;
   select * into request
   from neokai.approval_requests
-  where id = authorization.approval_request_id;
+  where id = authorization_record.approval_request_id;
 
-  if clock_timestamp() >= authorization.expires_at
-    or authorization.capability_status <> 'enabled' then
+  if clock_timestamp() >= authorization_record.expires_at
+    or authorization_record.capability_status <> 'enabled' then
     raise exception 'execution authorization is inactive'
       using errcode = '55000';
   end if;
-  if authorization.authorized_actor_id <> expected_actor_id
-    or authorization.context_packet_hash <> expected_context_packet_hash then
+  if authorization_record.authorized_actor_id <> expected_actor_id
+    or authorization_record.context_packet_hash
+      <> expected_context_packet_hash then
     raise exception 'execution authorization invocation drift'
       using errcode = '55000';
   end if;
   perform neokai.lock_approval_target(
-    authorization.target_kind,
-    authorization.target_id
+    authorization_record.target_kind,
+    authorization_record.target_id
   );
   perform neokai.assert_context_packet_usable(
-    authorization.context_packet_id,
+    authorization_record.context_packet_id,
     request.authorized_actor_id,
     expected_context_packet_hash,
     expected_git_commit_sha,
@@ -1321,13 +1322,13 @@ begin
     expected_approval_state_hash
   );
   if neokai.current_target_version(
-    authorization.target_kind,
-    authorization.target_id
-  ) is distinct from authorization.expected_target_version
+    authorization_record.target_kind,
+    authorization_record.target_id
+  ) is distinct from authorization_record.expected_target_version
     or neokai.current_target_hash(
-      authorization.target_kind,
-      authorization.target_id
-    ) is distinct from authorization.target_content_hash then
+      authorization_record.target_kind,
+      authorization_record.target_id
+    ) is distinct from authorization_record.target_content_hash then
     raise exception 'target drift invalidates execution authorization'
       using errcode = '55000';
   end if;

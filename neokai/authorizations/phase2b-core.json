@@ -13,7 +13,7 @@
   "authorized_migrations": [
     {
       "path": "neokai/supabase/migrations/20260821130000_phase2b_core.sql",
-      "sha256": "1a008bd729b31d9a47da969d701b6a1968a4b119485c5e0a4d709daab08a8f73"
+      "sha256": "6b0598bd645dba99502751107ba6467337d288f89179ff8764e5e5c45c2b57f3"
     }
   ],
   "authorized_entities": [
