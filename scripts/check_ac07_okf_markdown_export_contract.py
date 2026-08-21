@@ -73,7 +73,12 @@ def main() -> int:
         require(files[ACCEPTANCE], token, ACCEPTANCE)
 
     require(files[RUNNER], 'load_tracked_migrations', RUNNER)
-    for token in (SEED.name, ACCEPTANCE.name, pathlib.Path(__file__).name):
+    for token in (
+        "acceptance_roles.sql",
+        SEED.name,
+        ACCEPTANCE.name,
+        pathlib.Path(__file__).name,
+    ):
         require(files[RUNNER], token, RUNNER)
 
     print(
