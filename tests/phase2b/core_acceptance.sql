@@ -116,55 +116,86 @@ select phase2b_test.expect_failure(
   array['23P01']
 );
 
+select phase2b_test.expect_failure(
+  'approved bootstrap requires non-null evidence',
+  format(
+    'insert into neokai.missions (
+       created_by_actor_id, mission_key, title, content_hash, governance_status
+     ) values (%L::uuid, %L, %L, %L, %L)',
+    :'founder_id',
+    'missing_bootstrap_evidence',
+    'Generated invalid mission',
+    repeat('0', 64),
+    'approved'
+  ),
+  array['55000']
+);
+
 insert into neokai.missions (
+  created_by_actor_id,
   mission_key,
   title,
   content_hash,
   epistemic_status,
-  governance_status
+  governance_status,
+  bootstrap_evidence_hash
 )
 values (
+  :'founder_id'::uuid,
   'mission_test',
   'Generated mission',
   repeat('b', 64),
   'proposed',
-  'approved'
+  'approved',
+  repeat('a', 64)
 )
 returning id as mission_id, version as mission_version, content_hash as mission_hash
 \gset
 
+select neokai.current_target_hash('mission', :'mission_id'::uuid)
+  as mission_hash
+\gset
+
 insert into neokai.sources (
   mission_id,
+  created_by_actor_id,
   source_key,
   source_kind,
   content_hash,
-  governance_status
+  governance_status,
+  bootstrap_evidence_hash
 )
 values (
   :'mission_id'::uuid,
+  :'founder_id'::uuid,
   'source_test',
   'document',
   repeat('c', 64),
-  'approved'
+  'approved',
+  repeat('c', 64)
 )
 returning id as source_id
 \gset
 
 insert into neokai.source_revisions (
   source_id,
+  created_by_actor_id,
   revision_number,
   revision_key_hash,
   canonical_hash,
   content,
-  governance_status
+  governance_status,
+  bootstrap_evidence_hash
 )
 values (
   :'source_id'::uuid,
+  :'founder_id'::uuid,
   1,
   repeat('d', 64),
   repeat('e', 64),
   '{"summary":"generated safe content"}'::jsonb,
-  'approved'
+  'approved',
+  repeat('d', 64)
 )
 returning id as revision_id
 \gset
@@ -193,12 +224,15 @@ select phase2b_test.expect_failure(
   'token storage',
   format(
     'insert into neokai.source_revisions (
-       source_id, revision_number, revision_key_hash, canonical_hash, content
-     ) values (%L::uuid, 2, %L, %L, %L::jsonb)',
+       source_id, created_by_actor_id, revision_number,
+       revision_key_hash, canonical_hash, content, supersedes_revision_id
+     ) values (%L::uuid, %L::uuid, 2, %L, %L, %L::jsonb, %L::uuid)',
     :'source_id',
+    :'founder_id',
     repeat('1', 64),
     repeat('2', 64),
-    '{"access_token":"generated"}'
+    '{"access_token":"generated"}',
+    :'revision_id'
   ),
   array['23514']
 );
@@ -207,12 +241,15 @@ select phase2b_test.expect_failure(
   'secret storage',
   format(
     'insert into neokai.source_revisions (
-       source_id, revision_number, revision_key_hash, canonical_hash, content
-     ) values (%L::uuid, 2, %L, %L, %L::jsonb)',
+       source_id, created_by_actor_id, revision_number,
+       revision_key_hash, canonical_hash, content, supersedes_revision_id
+     ) values (%L::uuid, %L::uuid, 2, %L, %L, %L::jsonb, %L::uuid)',
     :'source_id',
+    :'founder_id',
     repeat('1', 64),
     repeat('2', 64),
-    '{"secret":"generated"}'
+    '{"secret":"generated"}',
+    :'revision_id'
   ),
   array['23514']
 );
@@ -221,23 +258,69 @@ select phase2b_test.expect_failure(
   'student data storage',
   format(
     'insert into neokai.source_revisions (
-       source_id, revision_number, revision_key_hash, canonical_hash, content
-     ) values (%L::uuid, 2, %L, %L, %L::jsonb)',
+       source_id, created_by_actor_id, revision_number,
+       revision_key_hash, canonical_hash, content, supersedes_revision_id
+     ) values (%L::uuid, %L::uuid, 2, %L, %L, %L::jsonb, %L::uuid)',
     :'source_id',
+    :'founder_id',
     repeat('1', 64),
     repeat('2', 64),
-    '{"student_record":"generated"}'
+    '{"student_record":"generated"}',
+    :'revision_id'
   ),
   array['23514']
 );
+
+insert into neokai.sources (
+  mission_id,
+  created_by_actor_id,
+  source_key,
+  source_kind,
+  content_hash,
+  epistemic_status,
+  governance_status
+)
+values (
+  :'mission_id'::uuid,
+  :'founder_id'::uuid,
+  'candidate_source_test',
+  'document',
+  repeat('3', 64),
+  'proposed',
+  'candidate'
+)
+returning id as candidate_source_id
+\gset
+
+insert into neokai.source_revisions (
+  source_id,
+  created_by_actor_id,
+  revision_number,
+  revision_key_hash,
+  canonical_hash,
+  content,
+  epistemic_status,
+  governance_status
+)
+values (
+  :'candidate_source_id'::uuid,
+  :'founder_id'::uuid,
+  1,
+  repeat('4', 64),
+  repeat('5', 64),
+  '{"summary":"generated candidate content"}'::jsonb,
+  'proposed',
+  'candidate'
+)
+returning id as candidate_revision_id
+\gset
 
 insert into neokai.context_packets (
   mission_id,
   actor_id,
   created_by_actor_id,
   git_commit_sha,
-  source_revision_ids,
-  approval_state,
+  approved_source_revision_ids,
   approved_context
 )
 values (
@@ -246,7 +329,6 @@ values (
   :'founder_id'::uuid,
   repeat('a', 40),
   array[:'revision_id'::uuid],
-  '{"state":"approved"}'::jsonb,
   '{"facts":["generated"]}'::jsonb
 )
 returning
@@ -266,24 +348,99 @@ select phase2b_test.assert_true(
 );
 
 select phase2b_test.expect_failure(
-  'candidate context without opt in',
+  'caller supplied approved state without approval record',
   format(
     'insert into neokai.context_packets (
        mission_id, actor_id, created_by_actor_id, git_commit_sha,
-       source_revision_ids, approval_state, approved_context,
-       candidate_context_requested, candidate_context
+       approved_source_revision_ids, approval_state, approved_context
      ) values (
        %L::uuid, %L::uuid, %L::uuid, %L, array[%L::uuid],
-       %L::jsonb, %L::jsonb, false, %L::jsonb
+       %L::jsonb, %L::jsonb
      )',
     :'mission_id',
     :'founder_id',
     :'founder_id',
     repeat('a', 40),
     :'revision_id',
-    '{"state":"approved"}',
-    '{"facts":["generated"]}',
-    '{"candidates":["generated"]}'
+    '{"mission":{"governance_status":"approved"}}',
+    '{"facts":["generated"]}'
+  ),
+  array['55000']
+);
+
+insert into neokai.missions (
+  created_by_actor_id,
+  mission_key,
+  title,
+  content_hash,
+  governance_status,
+  bootstrap_evidence_hash
+)
+values (
+  :'founder_id'::uuid,
+  'cross_mission_test',
+  'Generated cross mission',
+  repeat('2', 64),
+  'approved',
+  repeat('2', 64)
+)
+returning id as cross_mission_id, version as cross_mission_version
+\gset
+
+select neokai.current_target_hash('mission', :'cross_mission_id'::uuid)
+  as cross_mission_hash
+\gset
+
+select phase2b_test.expect_failure(
+  'approval request rejects cross-mission packet',
+  format(
+    'insert into neokai.approval_requests (
+       requested_by_actor_id, authorized_actor_id, context_packet_id,
+       context_packet_hash, git_commit_sha, source_revision_state_hash,
+       approval_state_hash, target_kind, target_id, expected_target_version,
+       target_content_hash, diff_hash, risk_tier, capability_key,
+       capability_status, authority_mode, expires_at
+     ) values (
+       %L::uuid, %L::uuid, %L::uuid, %L, %L, %L, %L, %L, %L::uuid, %s,
+       %L, %L, %L, %L, %L, %L, clock_timestamp() + interval %L
+     )',
+    :'founder_id',
+    :'founder_id',
+    :'packet_id',
+    :'packet_hash',
+    :'packet_commit',
+    :'packet_source_hash',
+    :'packet_approval_hash',
+    'mission',
+    :'cross_mission_id',
+    :'cross_mission_version',
+    :'cross_mission_hash',
+    repeat('2', 64),
+    'guarded',
+    'mission.mutate',
+    'enabled',
+    'solo_bootstrap',
+    '30 minutes'
+  ),
+  array['55000']
+);
+
+select phase2b_test.expect_failure(
+  'candidate revision in approved context',
+  format(
+    'insert into neokai.context_packets (
+       mission_id, actor_id, created_by_actor_id, git_commit_sha,
+       approved_source_revision_ids, approved_context
+     ) values (
+       %L::uuid, %L::uuid, %L::uuid, %L, array[%L::uuid],
+       %L::jsonb
+     )',
+    :'mission_id',
+    :'founder_id',
+    :'founder_id',
+    repeat('a', 40),
+    :'candidate_revision_id',
+    '{"facts":["generated"]}'
   ),
   array['23514']
 );
@@ -293,8 +450,8 @@ insert into neokai.context_packets (
   actor_id,
   created_by_actor_id,
   git_commit_sha,
-  source_revision_ids,
-  approval_state,
+  approved_source_revision_ids,
+  candidate_source_revision_ids,
   approved_context,
   candidate_context_requested,
   candidate_context
@@ -305,7 +462,7 @@ values (
   :'founder_id'::uuid,
   repeat('a', 40),
   array[:'revision_id'::uuid],
-  '{"state":"approved"}'::jsonb,
+  array[:'candidate_revision_id'::uuid],
   '{"facts":["generated"]}'::jsonb,
   true,
   '{"candidates":["generated"]}'::jsonb
@@ -328,8 +485,7 @@ insert into neokai.context_packets (
   actor_id,
   created_by_actor_id,
   git_commit_sha,
-  source_revision_ids,
-  approval_state,
+  approved_source_revision_ids,
   approved_context,
   created_at,
   expires_at
@@ -340,7 +496,6 @@ values (
   :'founder_id'::uuid,
   repeat('a', 40),
   array[:'revision_id'::uuid],
-  '{"state":"approved"}'::jsonb,
   '{"facts":["generated"]}'::jsonb,
   clock_timestamp() - interval '7 hours',
   clock_timestamp() - interval '1 hour'
@@ -371,9 +526,15 @@ select phase2b_test.expect_failure(
     'insert into neokai.run_receipts (
        run_id, event_sequence, event, idempotency_key, actor_id, mission_id,
        context_packet_id, context_packet_hash, git_commit_sha,
-       source_revision_state_hash, approval_state_hash
+       source_revision_state_hash, approval_state_hash,
+       actions, artifacts, verification, external_changes, failures,
+       next_state, authority_context
      ) values (
-       %L::uuid, 1, %L, %L, %L::uuid, %L::uuid, %L::uuid, %L, %L, %L, %L
+       %L::uuid, 1, %L, %L, %L::uuid, %L::uuid, %L::uuid, %L, %L, %L, %L,
+       ''[{"action":"generated"}]''::jsonb,
+       ''[{"artifact":"generated"}]''::jsonb,
+       ''{"status":"passed"}''::jsonb, ''[]''::jsonb, ''[]''::jsonb,
+       ''{"state":"recorded"}''::jsonb, ''{}''::jsonb
      )',
     :'mismatch_run_id',
     'started',
@@ -398,9 +559,15 @@ select phase2b_test.expect_failure(
     'insert into neokai.run_receipts (
        run_id, event_sequence, event, idempotency_key, actor_id, mission_id,
        context_packet_id, context_packet_hash, git_commit_sha,
-       source_revision_state_hash, approval_state_hash
+       source_revision_state_hash, approval_state_hash,
+       actions, artifacts, verification, external_changes, failures,
+       next_state, authority_context
      ) values (
-       %L::uuid, 1, %L, %L, %L::uuid, %L::uuid, %L::uuid, %L, %L, %L, %L
+       %L::uuid, 1, %L, %L, %L::uuid, %L::uuid, %L::uuid, %L, %L, %L, %L,
+       ''[{"action":"generated"}]''::jsonb,
+       ''[{"artifact":"generated"}]''::jsonb,
+       ''{"status":"passed"}''::jsonb, ''[]''::jsonb, ''[]''::jsonb,
+       ''{"state":"recorded"}''::jsonb, ''{}''::jsonb
      )',
     :'expired_run_id',
     'started',
@@ -425,9 +592,15 @@ select phase2b_test.expect_failure(
     'insert into neokai.run_receipts (
        run_id, event_sequence, event, idempotency_key, actor_id, mission_id,
        context_packet_id, context_packet_hash, git_commit_sha,
-       source_revision_state_hash, approval_state_hash
+       source_revision_state_hash, approval_state_hash,
+       actions, artifacts, verification, external_changes, failures,
+       next_state, authority_context
      ) values (
-       %L::uuid, 1, %L, %L, %L::uuid, %L::uuid, %L::uuid, %L, %L, %L, %L
+       %L::uuid, 1, %L, %L, %L::uuid, %L::uuid, %L::uuid, %L, %L, %L, %L,
+       ''[{"action":"generated"}]''::jsonb,
+       ''[{"artifact":"generated"}]''::jsonb,
+       ''{"status":"passed"}''::jsonb, ''[]''::jsonb, ''[]''::jsonb,
+       ''{"state":"recorded"}''::jsonb, ''{}''::jsonb
      )',
     :'commit_run_id',
     'started',
@@ -452,9 +625,15 @@ select phase2b_test.expect_failure(
     'insert into neokai.run_receipts (
        run_id, event_sequence, event, idempotency_key, actor_id, mission_id,
        context_packet_id, context_packet_hash, git_commit_sha,
-       source_revision_state_hash, approval_state_hash
+       source_revision_state_hash, approval_state_hash,
+       actions, artifacts, verification, external_changes, failures,
+       next_state, authority_context
      ) values (
-       %L::uuid, 1, %L, %L, %L::uuid, %L::uuid, %L::uuid, %L, %L, %L, %L
+       %L::uuid, 1, %L, %L, %L::uuid, %L::uuid, %L::uuid, %L, %L, %L, %L,
+       ''[{"action":"generated"}]''::jsonb,
+       ''[{"artifact":"generated"}]''::jsonb,
+       ''{"status":"passed"}''::jsonb, ''[]''::jsonb, ''[]''::jsonb,
+       ''{"state":"recorded"}''::jsonb, ''{}''::jsonb
      )',
     :'source_run_id',
     'started',
@@ -479,9 +658,15 @@ select phase2b_test.expect_failure(
     'insert into neokai.run_receipts (
        run_id, event_sequence, event, idempotency_key, actor_id, mission_id,
        context_packet_id, context_packet_hash, git_commit_sha,
-       source_revision_state_hash, approval_state_hash
+       source_revision_state_hash, approval_state_hash,
+       actions, artifacts, verification, external_changes, failures,
+       next_state, authority_context
      ) values (
-       %L::uuid, 1, %L, %L, %L::uuid, %L::uuid, %L::uuid, %L, %L, %L, %L
+       %L::uuid, 1, %L, %L, %L::uuid, %L::uuid, %L::uuid, %L, %L, %L, %L,
+       ''[{"action":"generated"}]''::jsonb,
+       ''[{"artifact":"generated"}]''::jsonb,
+       ''{"status":"passed"}''::jsonb, ''[]''::jsonb, ''[]''::jsonb,
+       ''{"state":"recorded"}''::jsonb, ''{}''::jsonb
      )',
     :'approval_run_id',
     'started',
@@ -495,6 +680,63 @@ select phase2b_test.expect_failure(
     repeat('0', 64)
   ),
   array['55000']
+);
+
+select gen_random_uuid() as missing_evidence_run_id
+\gset
+
+select phase2b_test.expect_failure(
+  'run receipt required evidence missing',
+  format(
+    'insert into neokai.run_receipts (
+       run_id, event_sequence, event, idempotency_key, actor_id, mission_id,
+       context_packet_id, context_packet_hash, git_commit_sha,
+       source_revision_state_hash, approval_state_hash
+     ) values (
+       %L::uuid, 1, %L, %L, %L::uuid, %L::uuid, %L::uuid, %L, %L, %L, %L
+     )',
+    :'missing_evidence_run_id',
+    'started',
+    'missing.evidence',
+    :'founder_id',
+    :'mission_id',
+    :'packet_id',
+    :'packet_hash',
+    :'packet_commit',
+    :'packet_source_hash',
+    :'packet_approval_hash'
+  ),
+  array['23502']
+);
+
+select phase2b_test.expect_failure(
+  'run receipt evidence rejects unstructured array elements',
+  format(
+    'insert into neokai.run_receipts (
+       run_id, event_sequence, event, idempotency_key, actor_id, mission_id,
+       context_packet_id, context_packet_hash, git_commit_sha,
+       source_revision_state_hash, approval_state_hash,
+       actions, artifacts, verification, external_changes, failures,
+       next_state, authority_context
+     ) values (
+       gen_random_uuid(), 1, %L, %L, %L::uuid, %L::uuid, %L::uuid,
+       %L, %L, %L, %L, %L::jsonb,
+       ''[]''::jsonb, ''{"status":"passed"}''::jsonb,
+       ''[]''::jsonb, ''[]''::jsonb,
+       ''{"state":"recorded"}''::jsonb, ''{}''::jsonb
+     )',
+    'started',
+    'invalid.evidence',
+    :'founder_id',
+    :'mission_id',
+    :'packet_id',
+    :'packet_hash',
+    :'packet_commit',
+    :'packet_source_hash',
+    :'packet_approval_hash',
+    '[null]'
+  ),
+  array['23514']
 );
 
 select gen_random_uuid() as run_id
@@ -511,7 +753,14 @@ insert into neokai.run_receipts (
   context_packet_hash,
   git_commit_sha,
   source_revision_state_hash,
-  approval_state_hash
+  approval_state_hash,
+  actions,
+  artifacts,
+  verification,
+  external_changes,
+  failures,
+  next_state,
+  authority_context
 )
 values (
   :'run_id'::uuid,
@@ -524,7 +773,14 @@ values (
   :'packet_hash',
   :'packet_commit',
   :'packet_source_hash',
-  :'packet_approval_hash'
+  :'packet_approval_hash',
+  '[{"action":"generated_start"}]'::jsonb,
+  '[{"artifact":"generated_start"}]'::jsonb,
+  '{"status":"passed"}'::jsonb,
+  '[]'::jsonb,
+  '[]'::jsonb,
+  '{"state":"running"}'::jsonb,
+  '{}'::jsonb
 )
 returning id as start_receipt_id
 \gset
@@ -535,9 +791,15 @@ select phase2b_test.expect_failure(
     'insert into neokai.run_receipts (
        run_id, event_sequence, event, idempotency_key, actor_id, mission_id,
        context_packet_id, context_packet_hash, git_commit_sha,
-       source_revision_state_hash, approval_state_hash
+       source_revision_state_hash, approval_state_hash,
+       actions, artifacts, verification, external_changes, failures,
+       next_state, authority_context
      ) values (
-       %L::uuid, 2, %L, %L, %L::uuid, %L::uuid, %L::uuid, %L, %L, %L, %L
+       %L::uuid, 2, %L, %L, %L::uuid, %L::uuid, %L::uuid, %L, %L, %L, %L,
+       ''[{"action":"generated"}]''::jsonb,
+       ''[{"artifact":"generated"}]''::jsonb,
+       ''{"status":"passed"}''::jsonb, ''[]''::jsonb, ''[]''::jsonb,
+       ''{"state":"running"}''::jsonb, ''{}''::jsonb
      )',
     :'run_id',
     'checkpoint',
@@ -559,9 +821,15 @@ select phase2b_test.expect_failure(
     'insert into neokai.run_receipts (
        run_id, event_sequence, event, idempotency_key, actor_id, mission_id,
        context_packet_id, context_packet_hash, git_commit_sha,
-       source_revision_state_hash, approval_state_hash
+       source_revision_state_hash, approval_state_hash,
+       actions, artifacts, verification, external_changes, failures,
+       next_state, authority_context
      ) values (
-       %L::uuid, 2, %L, %L, %L::uuid, %L::uuid, %L::uuid, %L, %L, %L, %L
+       %L::uuid, 2, %L, %L, %L::uuid, %L::uuid, %L::uuid, %L, %L, %L, %L,
+       ''[{"action":"generated"}]''::jsonb,
+       ''[{"artifact":"generated"}]''::jsonb,
+       ''{"status":"passed"}''::jsonb, ''[]''::jsonb, ''[]''::jsonb,
+       ''{"state":"running"}''::jsonb, ''{}''::jsonb
      )',
     :'run_id',
     'checkpoint',
@@ -589,12 +857,60 @@ insert into neokai.run_receipts (
   git_commit_sha,
   source_revision_state_hash,
   approval_state_hash,
-  output_governance_status,
-  artifact_hash
+  actions,
+  artifacts,
+  verification,
+  external_changes,
+  failures,
+  next_state,
+  authority_context
 )
 values (
   :'run_id'::uuid,
   2,
+  'checkpoint',
+  'valid.checkpoint',
+  :'founder_id'::uuid,
+  :'mission_id'::uuid,
+  :'packet_id'::uuid,
+  :'packet_hash',
+  :'packet_commit',
+  :'packet_source_hash',
+  :'packet_approval_hash',
+  '[{"action":"generated_checkpoint"}]'::jsonb,
+  '[{"artifact":"generated_checkpoint"}]'::jsonb,
+  '{"status":"passed"}'::jsonb,
+  '[]'::jsonb,
+  '[]'::jsonb,
+  '{"state":"running"}'::jsonb,
+  '{}'::jsonb
+);
+
+insert into neokai.run_receipts (
+  run_id,
+  event_sequence,
+  event,
+  idempotency_key,
+  actor_id,
+  mission_id,
+  context_packet_id,
+  context_packet_hash,
+  git_commit_sha,
+  source_revision_state_hash,
+  approval_state_hash,
+  output_governance_status,
+  artifact_hash,
+  actions,
+  artifacts,
+  verification,
+  external_changes,
+  failures,
+  next_state,
+  authority_context
+)
+values (
+  :'run_id'::uuid,
+  3,
   'completed',
   'valid.completed',
   :'founder_id'::uuid,
@@ -605,14 +921,21 @@ values (
   :'packet_source_hash',
   :'packet_approval_hash',
   'candidate',
-  repeat('9', 64)
+  repeat('9', 64),
+  '[{"action":"generated_complete"}]'::jsonb,
+  '[{"artifact":"generated_complete"}]'::jsonb,
+  '{"status":"passed"}'::jsonb,
+  '[]'::jsonb,
+  '[]'::jsonb,
+  '{"state":"completed"}'::jsonb,
+  '{}'::jsonb
 )
 returning id as completed_receipt_id
 \gset
 
 select phase2b_test.assert_true(
   (
-    select has_start and has_terminal and last_sequence = 2
+    select has_start and has_terminal and last_sequence = 3
     from neokai.run_lifecycle_state
     where run_id = :'run_id'::uuid
   ),
@@ -627,6 +950,23 @@ select phase2b_test.assert_true(
     where id = :'completed_receipt_id'::uuid
   ),
   'completed run may produce candidate output'
+);
+
+select phase2b_test.assert_true(
+  (
+    select bool_and(
+      jsonb_typeof(actions) = 'array'
+      and jsonb_typeof(artifacts) = 'array'
+      and jsonb_typeof(verification) = 'object'
+      and jsonb_typeof(external_changes) = 'array'
+      and jsonb_typeof(failures) = 'array'
+      and jsonb_typeof(next_state) = 'object'
+      and jsonb_typeof(authority_context) = 'object'
+    )
+    from neokai.run_receipts
+    where run_id = :'run_id'::uuid
+  ),
+  'start and terminal receipts contain structured evidence'
 );
 
 select phase2b_test.expect_failure(
@@ -647,6 +987,361 @@ select phase2b_test.expect_failure(
   ),
   array['55000']
 );
+
+select phase2b_test.expect_failure(
+  'mission key overwrite',
+  format(
+    'update neokai.missions set mission_key = %L where id = %L::uuid',
+    'changed_mission_key',
+    :'mission_id'
+  ),
+  array['55000']
+);
+
+select phase2b_test.expect_failure(
+  'mission governance overwrite',
+  format(
+    'update neokai.missions set governance_status = %L where id = %L::uuid',
+    'rejected',
+    :'mission_id'
+  ),
+  array['55000']
+);
+
+select phase2b_test.expect_failure(
+  'source mission association overwrite',
+  format(
+    'update neokai.sources set mission_id = %L::uuid where id = %L::uuid',
+    gen_random_uuid(),
+    :'source_id'
+  ),
+  array['55000']
+);
+
+select phase2b_test.expect_failure(
+  'source key overwrite',
+  format(
+    'update neokai.sources set source_key = %L where id = %L::uuid',
+    'changed_source_key',
+    :'source_id'
+  ),
+  array['55000']
+);
+
+select phase2b_test.expect_failure(
+  'source kind overwrite',
+  format(
+    'update neokai.sources set source_kind = %L where id = %L::uuid',
+    'changed_kind',
+    :'source_id'
+  ),
+  array['55000']
+);
+
+select phase2b_test.expect_failure(
+  'source governance overwrite',
+  format(
+    'update neokai.sources set governance_status = %L where id = %L::uuid',
+    'rejected',
+    :'source_id'
+  ),
+  array['55000']
+);
+
+select canonical_hash as revision_hash
+from neokai.source_revisions
+where id = :'revision_id'::uuid
+\gset
+
+select neokai.source_revision_proposal_hash(
+  :'source_id'::uuid,
+  :'founder_id'::uuid,
+  2,
+  repeat('6', 64),
+  '{"summary":"generated successor content"}'::jsonb,
+  'validated',
+  'approved',
+  :'revision_id'::uuid
+) as successor_proposal_hash
+\gset
+
+insert into neokai.approval_requests (
+  requested_by_actor_id,
+  authorized_actor_id,
+  context_packet_id,
+  context_packet_hash,
+  git_commit_sha,
+  source_revision_state_hash,
+  approval_state_hash,
+  target_kind,
+  target_id,
+  expected_target_version,
+  target_content_hash,
+  diff_hash,
+  risk_tier,
+  capability_key,
+  capability_status,
+  authority_mode,
+  expires_at
+)
+values (
+  :'founder_id'::uuid,
+  :'founder_id'::uuid,
+  :'packet_id'::uuid,
+  :'packet_hash',
+  :'packet_commit',
+  :'packet_source_hash',
+  :'packet_approval_hash',
+  'source_revision',
+  :'revision_id'::uuid,
+  1,
+  :'revision_hash',
+  :'successor_proposal_hash',
+  'routine',
+  'source_revision.use',
+  'enabled',
+  'solo_bootstrap',
+  clock_timestamp() + interval '30 minutes'
+)
+returning id as revision_request_id
+\gset
+
+insert into neokai.context_packets (
+  mission_id,
+  actor_id,
+  created_by_actor_id,
+  git_commit_sha,
+  approved_source_revision_ids,
+  candidate_source_revision_ids,
+  approved_context,
+  candidate_context_requested,
+  candidate_context
+)
+values (
+  :'mission_id'::uuid,
+  :'founder_id'::uuid,
+  :'founder_id'::uuid,
+  repeat('a', 40),
+  array[:'revision_id'::uuid],
+  array[:'candidate_revision_id'::uuid],
+  '{"facts":["generated revision approval"]}'::jsonb,
+  true,
+  '{"candidates":["generated"]}'::jsonb
+)
+returning
+  id as packet_id,
+  canonical_hash as packet_hash,
+  git_commit_sha as packet_commit,
+  source_revision_state_hash as packet_source_hash,
+  approval_state_hash as packet_approval_hash
+\gset
+
+insert into neokai.approval_decisions (
+  approval_request_id,
+  decided_by_actor_id,
+  context_packet_id,
+  context_packet_hash,
+  outcome,
+  expected_target_version,
+  target_content_hash,
+  evidence,
+  evidence_hash
+)
+values (
+  :'revision_request_id'::uuid,
+  :'founder_id'::uuid,
+  :'packet_id'::uuid,
+  :'packet_hash',
+  'approve',
+  1,
+  :'revision_hash',
+  '{}'::jsonb,
+  neokai.canonical_sha256('{}'::jsonb)
+)
+returning id as revision_decision_id
+\gset
+
+insert into neokai.context_packets (
+  mission_id,
+  actor_id,
+  created_by_actor_id,
+  git_commit_sha,
+  approved_source_revision_ids,
+  candidate_source_revision_ids,
+  approved_context,
+  candidate_context_requested,
+  candidate_context
+)
+values (
+  :'mission_id'::uuid,
+  :'founder_id'::uuid,
+  :'founder_id'::uuid,
+  repeat('a', 40),
+  array[:'revision_id'::uuid],
+  array[:'candidate_revision_id'::uuid],
+  '{"facts":["generated post revision approval"]}'::jsonb,
+  true,
+  '{"candidates":["generated"]}'::jsonb
+)
+returning
+  id as packet_id,
+  canonical_hash as packet_hash,
+  git_commit_sha as packet_commit,
+  source_revision_state_hash as packet_source_hash,
+  approval_state_hash as packet_approval_hash
+\gset
+
+select phase2b_test.expect_failure(
+  'source revision decision rejects altered successor content',
+  format(
+    'insert into neokai.source_revisions (
+       source_id, created_by_actor_id, revision_number, revision_key_hash,
+       canonical_hash, content, epistemic_status, governance_status,
+       approval_decision_id, supersedes_revision_id
+     ) values (
+       %L::uuid, %L::uuid, 2, %L, %L, %L::jsonb, %L, %L,
+       %L::uuid, %L::uuid
+     )',
+    :'source_id',
+    :'founder_id',
+    repeat('6', 64),
+    repeat('7', 64),
+    '{"summary":"generated altered successor"}',
+    'validated',
+    'approved',
+    :'revision_decision_id',
+    :'revision_id'
+  ),
+  array['55000']
+);
+
+insert into neokai.source_revisions (
+  source_id,
+  created_by_actor_id,
+  revision_number,
+  revision_key_hash,
+  canonical_hash,
+  content,
+  epistemic_status,
+  governance_status,
+  approval_decision_id,
+  supersedes_revision_id
+)
+values (
+  :'source_id'::uuid,
+  :'founder_id'::uuid,
+  2,
+  repeat('6', 64),
+  repeat('7', 64),
+  '{"summary":"generated successor content"}'::jsonb,
+  'validated',
+  'approved',
+  :'revision_decision_id'::uuid,
+  :'revision_id'::uuid
+)
+returning id as successor_revision_id
+\gset
+
+select phase2b_test.expect_failure(
+  'source revision cross-source successor',
+  format(
+    'insert into neokai.source_revisions (
+       source_id, created_by_actor_id, revision_number,
+       revision_key_hash, canonical_hash, content, supersedes_revision_id
+     ) values (
+       %L::uuid, %L::uuid, 3, %L, %L, %L::jsonb, %L::uuid
+     )',
+    :'source_id',
+    :'founder_id',
+    repeat('8', 64),
+    repeat('9', 64),
+    '{"summary":"generated invalid successor"}',
+    :'candidate_revision_id'
+  ),
+  array['55000']
+);
+
+select phase2b_test.expect_failure(
+  'source revision number gap',
+  format(
+    'insert into neokai.source_revisions (
+       source_id, created_by_actor_id, revision_number,
+       revision_key_hash, canonical_hash, content, supersedes_revision_id
+     ) values (
+       %L::uuid, %L::uuid, 4, %L, %L, %L::jsonb, %L::uuid
+     )',
+    :'source_id',
+    :'founder_id',
+    repeat('8', 64),
+    repeat('9', 64),
+    '{"summary":"generated invalid gap"}',
+    :'successor_revision_id'
+  ),
+  array['55000']
+);
+
+select gen_random_uuid() as stale_source_run_id
+\gset
+
+select phase2b_test.expect_failure(
+  'packet stale after successor revision with old hash replayed',
+  format(
+    'insert into neokai.run_receipts (
+       run_id, event_sequence, event, idempotency_key, actor_id, mission_id,
+       context_packet_id, context_packet_hash, git_commit_sha,
+       source_revision_state_hash, approval_state_hash,
+       actions, artifacts, verification, external_changes, failures,
+       next_state, authority_context
+     ) values (
+       %L::uuid, 1, %L, %L, %L::uuid, %L::uuid, %L::uuid, %L, %L, %L, %L,
+       ''[{"action":"generated"}]''::jsonb,
+       ''[{"artifact":"generated"}]''::jsonb,
+       ''{"status":"passed"}''::jsonb, ''[]''::jsonb, ''[]''::jsonb,
+       ''{"state":"recorded"}''::jsonb, ''{}''::jsonb
+     )',
+    :'stale_source_run_id',
+    'started',
+    'stale.source',
+    :'founder_id',
+    :'mission_id',
+    :'packet_id',
+    :'packet_hash',
+    :'packet_commit',
+    :'packet_source_hash',
+    :'packet_approval_hash'
+  ),
+  array['55000']
+);
+
+insert into neokai.context_packets (
+  mission_id,
+  actor_id,
+  created_by_actor_id,
+  git_commit_sha,
+  approved_source_revision_ids,
+  candidate_source_revision_ids,
+  approved_context,
+  candidate_context_requested,
+  candidate_context
+)
+values (
+  :'mission_id'::uuid,
+  :'founder_id'::uuid,
+  :'founder_id'::uuid,
+  repeat('a', 40),
+  array[:'successor_revision_id'::uuid],
+  array[:'candidate_revision_id'::uuid],
+  '{"facts":["generated successor"]}'::jsonb,
+  true,
+  '{"candidates":["generated"]}'::jsonb
+)
+returning
+  id as packet_id,
+  canonical_hash as packet_hash,
+  git_commit_sha as packet_commit,
+  source_revision_state_hash as packet_source_hash,
+  approval_state_hash as packet_approval_hash
+\gset
 
 select phase2b_test.expect_failure(
   'disabled capability approval request',
@@ -759,18 +1454,103 @@ values (
 returning id as request_id, diff_hash as request_diff_hash
 \gset
 
+insert into neokai.context_packets (
+  mission_id,
+  actor_id,
+  created_by_actor_id,
+  git_commit_sha,
+  approved_source_revision_ids,
+  candidate_source_revision_ids,
+  approved_context,
+  candidate_context_requested,
+  candidate_context
+)
+values (
+  :'mission_id'::uuid,
+  :'founder_id'::uuid,
+  :'founder_id'::uuid,
+  repeat('a', 40),
+  array[:'successor_revision_id'::uuid],
+  array[:'candidate_revision_id'::uuid],
+  '{"facts":["generated pre decision"]}'::jsonb,
+  true,
+  '{"candidates":["generated"]}'::jsonb
+)
+returning
+  id as packet_id,
+  canonical_hash as packet_hash,
+  git_commit_sha as packet_commit,
+  source_revision_state_hash as packet_source_hash,
+  approval_state_hash as packet_approval_hash
+\gset
+
+insert into neokai.context_packets (
+  mission_id,
+  actor_id,
+  created_by_actor_id,
+  git_commit_sha,
+  approved_source_revision_ids,
+  candidate_source_revision_ids,
+  approved_context,
+  candidate_context_requested,
+  candidate_context
+)
+values (
+  :'mission_id'::uuid,
+  :'agent_id'::uuid,
+  :'founder_id'::uuid,
+  repeat('a', 40),
+  array[:'successor_revision_id'::uuid],
+  array[:'candidate_revision_id'::uuid],
+  '{"facts":["generated AI decision packet"]}'::jsonb,
+  true,
+  '{"candidates":["generated"]}'::jsonb
+)
+returning id as ai_decision_packet_id, canonical_hash as ai_decision_packet_hash
+\gset
+
+insert into neokai.context_packets (
+  mission_id,
+  actor_id,
+  created_by_actor_id,
+  git_commit_sha,
+  approved_source_revision_ids,
+  candidate_source_revision_ids,
+  approved_context,
+  candidate_context_requested,
+  candidate_context
+)
+values (
+  :'mission_id'::uuid,
+  :'service_id'::uuid,
+  :'founder_id'::uuid,
+  repeat('a', 40),
+  array[:'successor_revision_id'::uuid],
+  array[:'candidate_revision_id'::uuid],
+  '{"facts":["generated service decision packet"]}'::jsonb,
+  true,
+  '{"candidates":["generated"]}'::jsonb
+)
+returning
+  id as service_decision_packet_id,
+  canonical_hash as service_decision_packet_hash
+\gset
+
 select phase2b_test.expect_failure(
   'AI actor approval',
   format(
     'insert into neokai.approval_decisions (
-       approval_request_id, decided_by_actor_id, outcome,
+       approval_request_id, decided_by_actor_id,
+       context_packet_id, context_packet_hash, outcome,
        expected_target_version, target_content_hash, evidence, evidence_hash
      ) values (
-       %L::uuid, %L::uuid, %L, %s, %L, %L::jsonb,
+       %L::uuid, %L::uuid, %L::uuid, %L, %L, %s, %L, %L::jsonb,
        neokai.canonical_sha256(%L::jsonb)
      )',
     :'request_id',
     :'agent_id',
+    :'ai_decision_packet_id',
+    :'ai_decision_packet_hash',
     'approve',
     :'mission_version',
     :'mission_hash',
@@ -784,14 +1564,17 @@ select phase2b_test.expect_failure(
   'service actor approval',
   format(
     'insert into neokai.approval_decisions (
-       approval_request_id, decided_by_actor_id, outcome,
+       approval_request_id, decided_by_actor_id,
+       context_packet_id, context_packet_hash, outcome,
        expected_target_version, target_content_hash, evidence, evidence_hash
      ) values (
-       %L::uuid, %L::uuid, %L, %s, %L, %L::jsonb,
+       %L::uuid, %L::uuid, %L::uuid, %L, %L, %s, %L, %L::jsonb,
        neokai.canonical_sha256(%L::jsonb)
      )',
     :'request_id',
     :'service_id',
+    :'service_decision_packet_id',
+    :'service_decision_packet_hash',
     'approve',
     :'mission_version',
     :'mission_hash',
@@ -804,6 +1587,8 @@ select phase2b_test.expect_failure(
 insert into neokai.approval_decisions (
   approval_request_id,
   decided_by_actor_id,
+  context_packet_id,
+  context_packet_hash,
   outcome,
   expected_target_version,
   target_content_hash,
@@ -813,6 +1598,8 @@ insert into neokai.approval_decisions (
 values (
   :'request_id'::uuid,
   :'founder_id'::uuid,
+  :'packet_id'::uuid,
+  :'packet_hash',
   'approve',
   :'mission_version'::bigint,
   :'mission_hash',
@@ -840,6 +1627,69 @@ select phase2b_test.expect_failure(
   ),
   array['55000']
 );
+
+select gen_random_uuid() as stale_approval_run_id
+\gset
+
+select phase2b_test.expect_failure(
+  'packet stale after approval decision with old hash replayed',
+  format(
+    'insert into neokai.run_receipts (
+       run_id, event_sequence, event, idempotency_key, actor_id, mission_id,
+       context_packet_id, context_packet_hash, git_commit_sha,
+       source_revision_state_hash, approval_state_hash,
+       actions, artifacts, verification, external_changes, failures,
+       next_state, authority_context
+     ) values (
+       %L::uuid, 1, %L, %L, %L::uuid, %L::uuid, %L::uuid, %L, %L, %L, %L,
+       ''[{"action":"generated"}]''::jsonb,
+       ''[{"artifact":"generated"}]''::jsonb,
+       ''{"status":"passed"}''::jsonb, ''[]''::jsonb, ''[]''::jsonb,
+       ''{"state":"recorded"}''::jsonb, ''{}''::jsonb
+     )',
+    :'stale_approval_run_id',
+    'started',
+    'stale.approval',
+    :'founder_id',
+    :'mission_id',
+    :'packet_id',
+    :'packet_hash',
+    :'packet_commit',
+    :'packet_source_hash',
+    :'packet_approval_hash'
+  ),
+  array['55000']
+);
+
+insert into neokai.context_packets (
+  mission_id,
+  actor_id,
+  created_by_actor_id,
+  git_commit_sha,
+  approved_source_revision_ids,
+  candidate_source_revision_ids,
+  approved_context,
+  candidate_context_requested,
+  candidate_context
+)
+values (
+  :'mission_id'::uuid,
+  :'founder_id'::uuid,
+  :'founder_id'::uuid,
+  repeat('a', 40),
+  array[:'successor_revision_id'::uuid],
+  array[:'candidate_revision_id'::uuid],
+  '{"facts":["generated post approval"]}'::jsonb,
+  true,
+  '{"candidates":["generated"]}'::jsonb
+)
+returning
+  id as packet_id,
+  canonical_hash as packet_hash,
+  git_commit_sha as packet_commit,
+  source_revision_state_hash as packet_source_hash,
+  approval_state_hash as packet_approval_hash
+\gset
 
 insert into neokai.execution_authorizations (
   approval_request_id,
@@ -898,7 +1748,14 @@ insert into neokai.run_receipts (
   git_commit_sha,
   source_revision_state_hash,
   approval_state_hash,
-  execution_authorization_id
+  execution_authorization_id,
+  actions,
+  artifacts,
+  verification,
+  external_changes,
+  failures,
+  next_state,
+  authority_context
 )
 values (
   :'authorized_run_id'::uuid,
@@ -912,7 +1769,27 @@ values (
   :'packet_commit',
   :'packet_source_hash',
   :'packet_approval_hash',
-  :'authorization_id'::uuid
+  :'authorization_id'::uuid,
+  '[{"action":"authorized_start"}]'::jsonb,
+  '[{"artifact":"generated_authorized_start"}]'::jsonb,
+  '{"status":"passed"}'::jsonb,
+  '[]'::jsonb,
+  '[]'::jsonb,
+  '{"state":"running"}'::jsonb,
+  '{}'::jsonb
+);
+
+select phase2b_test.assert_true(
+  (
+    select authority_context ->> 'risk_tier' = 'guarded'
+      and authority_context ->> 'capability_key' = 'mission.mutate'
+      and authority_context ->> 'execution_grant_id'
+        = :'authorization_id'
+    from neokai.run_receipts
+    where run_id = :'authorized_run_id'::uuid
+      and event = 'started'
+  ),
+  'authorized start records authority context'
 );
 
 select phase2b_test.expect_failure(
@@ -922,10 +1799,15 @@ select phase2b_test.expect_failure(
        run_id, event_sequence, event, idempotency_key, actor_id, mission_id,
        context_packet_id, context_packet_hash, git_commit_sha,
        source_revision_state_hash, approval_state_hash,
-       execution_authorization_id
+       execution_authorization_id, actions, artifacts, verification,
+       external_changes, failures, next_state, authority_context
      ) values (
        gen_random_uuid(), 1, %L, %L, %L::uuid, %L::uuid, %L::uuid,
-       %L, %L, %L, %L, %L::uuid
+       %L, %L, %L, %L, %L::uuid,
+       ''[{"action":"generated"}]''::jsonb,
+       ''[{"artifact":"generated"}]''::jsonb,
+       ''{"status":"passed"}''::jsonb, ''[]''::jsonb, ''[]''::jsonb,
+       ''{"state":"running"}''::jsonb, ''{}''::jsonb
      )',
     'started',
     'authorized.reuse',
@@ -954,7 +1836,14 @@ insert into neokai.run_receipts (
   source_revision_state_hash,
   approval_state_hash,
   execution_authorization_id,
-  output_governance_status
+  output_governance_status,
+  actions,
+  artifacts,
+  verification,
+  external_changes,
+  failures,
+  next_state,
+  authority_context
 )
 values (
   :'authorized_run_id'::uuid,
@@ -969,7 +1858,14 @@ values (
   :'packet_source_hash',
   :'packet_approval_hash',
   :'authorization_id'::uuid,
-  'candidate'
+  'candidate',
+  '[{"action":"authorized_complete"}]'::jsonb,
+  '[{"artifact":"generated_authorized_complete"}]'::jsonb,
+  '{"status":"passed"}'::jsonb,
+  '[]'::jsonb,
+  '[]'::jsonb,
+  '{"state":"completed"}'::jsonb,
+  '{}'::jsonb
 );
 
 update neokai.missions
@@ -1023,6 +1919,40 @@ select phase2b_test.expect_failure(
   array['55000']
 );
 
+select neokai.current_target_hash('mission', :'mission_id'::uuid)
+  as drifted_mission_hash
+\gset
+
+insert into neokai.context_packets (
+  mission_id,
+  actor_id,
+  created_by_actor_id,
+  git_commit_sha,
+  approved_source_revision_ids,
+  candidate_source_revision_ids,
+  approved_context,
+  candidate_context_requested,
+  candidate_context
+)
+values (
+  :'mission_id'::uuid,
+  :'founder_id'::uuid,
+  :'founder_id'::uuid,
+  repeat('a', 40),
+  array[:'successor_revision_id'::uuid],
+  array[:'candidate_revision_id'::uuid],
+  '{"facts":["generated post drift"]}'::jsonb,
+  true,
+  '{"candidates":["generated"]}'::jsonb
+)
+returning
+  id as packet_id,
+  canonical_hash as packet_hash,
+  git_commit_sha as packet_commit,
+  source_revision_state_hash as packet_source_hash,
+  approval_state_hash as packet_approval_hash
+\gset
+
 insert into neokai.approval_requests (
   requested_by_actor_id,
   authorized_actor_id,
@@ -1064,18 +1994,51 @@ values (
 returning id as critical_request_id
 \gset
 
+insert into neokai.context_packets (
+  mission_id,
+  actor_id,
+  created_by_actor_id,
+  git_commit_sha,
+  approved_source_revision_ids,
+  candidate_source_revision_ids,
+  approved_context,
+  candidate_context_requested,
+  candidate_context
+)
+values (
+  :'mission_id'::uuid,
+  :'founder_id'::uuid,
+  :'founder_id'::uuid,
+  repeat('a', 40),
+  array[:'successor_revision_id'::uuid],
+  array[:'candidate_revision_id'::uuid],
+  '{"facts":["generated critical pre decision"]}'::jsonb,
+  true,
+  '{"candidates":["generated"]}'::jsonb
+)
+returning
+  id as packet_id,
+  canonical_hash as packet_hash,
+  git_commit_sha as packet_commit,
+  source_revision_state_hash as packet_source_hash,
+  approval_state_hash as packet_approval_hash
+\gset
+
 select phase2b_test.expect_failure(
   'critical approval without evidence',
   format(
     'insert into neokai.approval_decisions (
-       approval_request_id, decided_by_actor_id, outcome,
+       approval_request_id, decided_by_actor_id,
+       context_packet_id, context_packet_hash, outcome,
        expected_target_version, target_content_hash, evidence, evidence_hash
      ) values (
-       %L::uuid, %L::uuid, %L, %s, %L, %L::jsonb,
+       %L::uuid, %L::uuid, %L::uuid, %L, %L, %s, %L, %L::jsonb,
        neokai.canonical_sha256(%L::jsonb)
      )',
     :'critical_request_id',
     :'founder_id',
+    :'packet_id',
+    :'packet_hash',
     'approve',
     :'drifted_mission_version',
     :'drifted_mission_hash',
@@ -1088,6 +2051,8 @@ select phase2b_test.expect_failure(
 insert into neokai.approval_decisions (
   approval_request_id,
   decided_by_actor_id,
+  context_packet_id,
+  context_packet_hash,
   outcome,
   expected_target_version,
   target_content_hash,
@@ -1097,6 +2062,8 @@ insert into neokai.approval_decisions (
 values (
   :'critical_request_id'::uuid,
   :'founder_id'::uuid,
+  :'packet_id'::uuid,
+  :'packet_hash',
   'approve',
   :'drifted_mission_version'::bigint,
   :'drifted_mission_hash',
@@ -1127,6 +2094,533 @@ values (
 )
 returning id as critical_decision_id
 \gset
+
+select phase2b_test.expect_failure(
+  'source state approval requires exact decision',
+  format(
+    'insert into neokai.source_state_events (
+       source_id, event_sequence, epistemic_status, governance_status,
+       reason_hash, created_by_actor_id
+     ) values (%L::uuid, 1, %L, %L, %L, %L::uuid)',
+    :'candidate_source_id',
+    'validated',
+    'approved',
+    repeat('5', 64),
+    :'founder_id'
+  ),
+  array['55000']
+);
+
+insert into neokai.context_packets (
+  mission_id,
+  actor_id,
+  created_by_actor_id,
+  git_commit_sha,
+  approved_source_revision_ids,
+  candidate_source_revision_ids,
+  approved_context,
+  candidate_context_requested,
+  candidate_context
+)
+values (
+  :'mission_id'::uuid,
+  :'founder_id'::uuid,
+  :'founder_id'::uuid,
+  repeat('a', 40),
+  array[:'successor_revision_id'::uuid],
+  array[:'candidate_revision_id'::uuid],
+  '{"facts":["generated source state approval"]}'::jsonb,
+  true,
+  '{"candidates":["generated"]}'::jsonb
+)
+returning
+  id as packet_id,
+  canonical_hash as packet_hash,
+  git_commit_sha as packet_commit,
+  source_revision_state_hash as packet_source_hash,
+  approval_state_hash as packet_approval_hash
+\gset
+
+select
+  neokai.current_target_hash('source', :'candidate_source_id'::uuid)
+    as candidate_source_hash,
+  neokai.state_event_proposal_hash(
+    'source',
+    :'candidate_source_id'::uuid,
+    1,
+    'validated',
+    'approved',
+    repeat('5', 64),
+    :'founder_id'::uuid
+  ) as candidate_source_state_diff
+\gset
+
+insert into neokai.approval_requests (
+  requested_by_actor_id,
+  authorized_actor_id,
+  context_packet_id,
+  context_packet_hash,
+  git_commit_sha,
+  source_revision_state_hash,
+  approval_state_hash,
+  target_kind,
+  target_id,
+  expected_target_version,
+  target_content_hash,
+  diff_hash,
+  risk_tier,
+  capability_key,
+  capability_status,
+  authority_mode,
+  expires_at
+)
+values (
+  :'founder_id'::uuid,
+  :'founder_id'::uuid,
+  :'packet_id'::uuid,
+  :'packet_hash',
+  :'packet_commit',
+  :'packet_source_hash',
+  :'packet_approval_hash',
+  'source',
+  :'candidate_source_id'::uuid,
+  1,
+  :'candidate_source_hash',
+  :'candidate_source_state_diff',
+  'guarded',
+  'source.mutate',
+  'enabled',
+  'solo_bootstrap',
+  clock_timestamp() + interval '30 minutes'
+)
+returning id as source_state_request_id
+\gset
+
+insert into neokai.context_packets (
+  mission_id,
+  actor_id,
+  created_by_actor_id,
+  git_commit_sha,
+  approved_source_revision_ids,
+  candidate_source_revision_ids,
+  approved_context,
+  candidate_context_requested,
+  candidate_context
+)
+values (
+  :'mission_id'::uuid,
+  :'founder_id'::uuid,
+  :'founder_id'::uuid,
+  repeat('a', 40),
+  array[:'successor_revision_id'::uuid],
+  array[:'candidate_revision_id'::uuid],
+  '{"facts":["generated source state decision"]}'::jsonb,
+  true,
+  '{"candidates":["generated"]}'::jsonb
+)
+returning
+  id as packet_id,
+  canonical_hash as packet_hash,
+  git_commit_sha as packet_commit,
+  source_revision_state_hash as packet_source_hash,
+  approval_state_hash as packet_approval_hash
+\gset
+
+insert into neokai.approval_decisions (
+  approval_request_id,
+  decided_by_actor_id,
+  context_packet_id,
+  context_packet_hash,
+  outcome,
+  expected_target_version,
+  target_content_hash,
+  evidence,
+  evidence_hash
+)
+values (
+  :'source_state_request_id'::uuid,
+  :'founder_id'::uuid,
+  :'packet_id'::uuid,
+  :'packet_hash',
+  'approve',
+  1,
+  :'candidate_source_hash',
+  '{}'::jsonb,
+  neokai.canonical_sha256('{}'::jsonb)
+)
+returning id as source_state_decision_id
+\gset
+
+insert into neokai.source_state_events (
+  source_id,
+  event_sequence,
+  epistemic_status,
+  governance_status,
+  reason_hash,
+  approval_decision_id,
+  created_by_actor_id
+)
+values (
+  :'candidate_source_id'::uuid,
+  1,
+  'validated',
+  'approved',
+  repeat('5', 64),
+  :'source_state_decision_id'::uuid,
+  :'founder_id'::uuid
+);
+
+insert into neokai.mission_state_events (
+  mission_id,
+  event_sequence,
+  epistemic_status,
+  governance_status,
+  reason_hash,
+  created_by_actor_id
+)
+values (
+  :'mission_id'::uuid,
+  1,
+  'validated',
+  'approved',
+  repeat('4', 64),
+  :'founder_id'::uuid
+)
+returning id as mission_state_event_id
+\gset
+
+insert into neokai.source_state_events (
+  source_id,
+  event_sequence,
+  epistemic_status,
+  governance_status,
+  reason_hash,
+  created_by_actor_id
+)
+values (
+  :'source_id'::uuid,
+  1,
+  'validated',
+  'approved',
+  repeat('5', 64),
+  :'founder_id'::uuid
+)
+returning id as source_state_event_id
+\gset
+
+select phase2b_test.expect_failure(
+  'mission state event update',
+  format(
+    'update neokai.mission_state_events
+     set governance_status = %L where id = %L::uuid',
+    'rejected',
+    :'mission_state_event_id'
+  ),
+  array['55000']
+);
+
+select phase2b_test.expect_failure(
+  'source state event delete',
+  format(
+    'delete from neokai.source_state_events where id = %L::uuid',
+    :'source_state_event_id'
+  ),
+  array['55000']
+);
+
+select
+  version as split_mission_version,
+  neokai.current_target_hash('mission', id) as split_mission_hash
+from neokai.missions
+where id = :'mission_id'::uuid
+\gset
+
+insert into neokai.context_packets (
+  mission_id,
+  actor_id,
+  created_by_actor_id,
+  git_commit_sha,
+  approved_source_revision_ids,
+  candidate_source_revision_ids,
+  approved_context,
+  candidate_context_requested,
+  candidate_context
+)
+values (
+  :'mission_id'::uuid,
+  :'agent_id'::uuid,
+  :'founder_id'::uuid,
+  repeat('a', 40),
+  array[:'successor_revision_id'::uuid],
+  array[:'candidate_revision_id'::uuid],
+  '{"facts":["generated split actor request"]}'::jsonb,
+  true,
+  '{"candidates":["generated"]}'::jsonb
+)
+returning
+  id as split_request_packet_id,
+  canonical_hash as split_request_packet_hash,
+  git_commit_sha as split_request_commit,
+  source_revision_state_hash as split_request_source_hash,
+  approval_state_hash as split_request_approval_hash
+\gset
+
+insert into neokai.approval_requests (
+  requested_by_actor_id,
+  authorized_actor_id,
+  context_packet_id,
+  context_packet_hash,
+  git_commit_sha,
+  source_revision_state_hash,
+  approval_state_hash,
+  target_kind,
+  target_id,
+  expected_target_version,
+  target_content_hash,
+  diff_hash,
+  risk_tier,
+  capability_key,
+  capability_status,
+  authority_mode,
+  expires_at
+)
+values (
+  :'founder_id'::uuid,
+  :'agent_id'::uuid,
+  :'split_request_packet_id'::uuid,
+  :'split_request_packet_hash',
+  :'split_request_commit',
+  :'split_request_source_hash',
+  :'split_request_approval_hash',
+  'mission',
+  :'mission_id'::uuid,
+  :'split_mission_version'::bigint,
+  :'split_mission_hash',
+  repeat('1', 64),
+  'guarded',
+  'mission.mutate',
+  'enabled',
+  'solo_bootstrap',
+  clock_timestamp() + interval '30 minutes'
+)
+returning id as split_request_id, diff_hash as split_diff_hash
+\gset
+
+insert into neokai.context_packets (
+  mission_id,
+  actor_id,
+  created_by_actor_id,
+  git_commit_sha,
+  approved_source_revision_ids,
+  candidate_source_revision_ids,
+  approved_context,
+  candidate_context_requested,
+  candidate_context
+)
+values (
+  :'mission_id'::uuid,
+  :'founder_id'::uuid,
+  :'founder_id'::uuid,
+  repeat('a', 40),
+  array[:'successor_revision_id'::uuid],
+  array[:'candidate_revision_id'::uuid],
+  '{"facts":["generated split actor decision"]}'::jsonb,
+  true,
+  '{"candidates":["generated"]}'::jsonb
+)
+returning
+  id as split_decision_packet_id,
+  canonical_hash as split_decision_packet_hash
+\gset
+
+insert into neokai.approval_decisions (
+  approval_request_id,
+  decided_by_actor_id,
+  context_packet_id,
+  context_packet_hash,
+  outcome,
+  expected_target_version,
+  target_content_hash,
+  evidence,
+  evidence_hash
+)
+values (
+  :'split_request_id'::uuid,
+  :'founder_id'::uuid,
+  :'split_decision_packet_id'::uuid,
+  :'split_decision_packet_hash',
+  'approve',
+  :'split_mission_version'::bigint,
+  :'split_mission_hash',
+  '{}'::jsonb,
+  neokai.canonical_sha256('{}'::jsonb)
+)
+returning id as split_decision_id
+\gset
+
+insert into neokai.context_packets (
+  mission_id,
+  actor_id,
+  created_by_actor_id,
+  git_commit_sha,
+  approved_source_revision_ids,
+  candidate_source_revision_ids,
+  approved_context,
+  candidate_context_requested,
+  candidate_context
+)
+values (
+  :'mission_id'::uuid,
+  :'agent_id'::uuid,
+  :'founder_id'::uuid,
+  repeat('a', 40),
+  array[:'successor_revision_id'::uuid],
+  array[:'candidate_revision_id'::uuid],
+  '{"facts":["generated split actor execution"]}'::jsonb,
+  true,
+  '{"candidates":["generated"]}'::jsonb
+)
+returning
+  id as split_execution_packet_id,
+  canonical_hash as split_execution_packet_hash,
+  git_commit_sha as split_execution_commit,
+  source_revision_state_hash as split_execution_source_hash,
+  approval_state_hash as split_execution_approval_hash
+\gset
+
+insert into neokai.execution_authorizations (
+  approval_request_id,
+  approval_decision_id,
+  authorized_actor_id,
+  target_kind,
+  target_id,
+  expected_target_version,
+  target_content_hash,
+  diff_hash,
+  capability_key,
+  capability_status,
+  context_packet_id,
+  context_packet_hash,
+  expires_at
+)
+values (
+  :'split_request_id'::uuid,
+  :'split_decision_id'::uuid,
+  :'agent_id'::uuid,
+  'mission',
+  :'mission_id'::uuid,
+  :'split_mission_version'::bigint,
+  :'split_mission_hash',
+  :'split_diff_hash',
+  'mission.mutate',
+  'enabled',
+  :'split_execution_packet_id'::uuid,
+  :'split_execution_packet_hash',
+  clock_timestamp() + interval '20 minutes'
+)
+returning id as split_authorization_id
+\gset
+
+select gen_random_uuid() as split_run_id
+\gset
+
+insert into neokai.run_receipts (
+  run_id,
+  event_sequence,
+  event,
+  idempotency_key,
+  actor_id,
+  mission_id,
+  context_packet_id,
+  context_packet_hash,
+  git_commit_sha,
+  source_revision_state_hash,
+  approval_state_hash,
+  execution_authorization_id,
+  actions,
+  artifacts,
+  verification,
+  external_changes,
+  failures,
+  next_state,
+  authority_context
+)
+values (
+  :'split_run_id'::uuid,
+  1,
+  'started',
+  'split.start',
+  :'agent_id'::uuid,
+  :'mission_id'::uuid,
+  :'split_execution_packet_id'::uuid,
+  :'split_execution_packet_hash',
+  :'split_execution_commit',
+  :'split_execution_source_hash',
+  :'split_execution_approval_hash',
+  :'split_authorization_id'::uuid,
+  '[{"action":"split_start"}]'::jsonb,
+  '[{"artifact":"generated_split_start"}]'::jsonb,
+  '{"status":"passed"}'::jsonb,
+  '[]'::jsonb,
+  '[]'::jsonb,
+  '{"state":"running"}'::jsonb,
+  '{}'::jsonb
+);
+
+insert into neokai.run_receipts (
+  run_id,
+  event_sequence,
+  event,
+  idempotency_key,
+  actor_id,
+  mission_id,
+  context_packet_id,
+  context_packet_hash,
+  git_commit_sha,
+  source_revision_state_hash,
+  approval_state_hash,
+  execution_authorization_id,
+  output_governance_status,
+  actions,
+  artifacts,
+  verification,
+  external_changes,
+  failures,
+  next_state,
+  authority_context
+)
+values (
+  :'split_run_id'::uuid,
+  2,
+  'completed',
+  'split.completed',
+  :'agent_id'::uuid,
+  :'mission_id'::uuid,
+  :'split_execution_packet_id'::uuid,
+  :'split_execution_packet_hash',
+  :'split_execution_commit',
+  :'split_execution_source_hash',
+  :'split_execution_approval_hash',
+  :'split_authorization_id'::uuid,
+  'candidate',
+  '[{"action":"split_complete"}]'::jsonb,
+  '[{"artifact":"generated_split_complete"}]'::jsonb,
+  '{"status":"passed"}'::jsonb,
+  '[]'::jsonb,
+  '[]'::jsonb,
+  '{"state":"completed"}'::jsonb,
+  '{}'::jsonb
+);
+
+select phase2b_test.assert_true(
+  (
+    select count(*) = 2
+      and bool_and(actor_id = :'agent_id'::uuid)
+    from neokai.run_receipts
+    where run_id = :'split_run_id'::uuid
+  ),
+  'human decision authorizes an AI actor packet and run'
+);
 
 create function phase2b_test.try_direct_actor_write()
 returns text
@@ -1186,7 +2680,7 @@ select phase2b_test.assert_true(
 
 select phase2b_test.assert_true(
   (
-    select count(*) = 10
+    select count(*) = 12
     from pg_catalog.pg_class as relation
     join pg_catalog.pg_namespace as namespace
       on namespace.oid = relation.relnamespace

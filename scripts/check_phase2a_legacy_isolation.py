@@ -39,7 +39,7 @@ PHASE2B_MIGRATION_PATH = (
     "neokai/supabase/migrations/20260821130000_phase2b_core.sql"
 )
 PHASE2B_MIGRATION_SHA256: str | None = (
-    "6b0598bd645dba99502751107ba6467337d288f89179ff8764e5e5c45c2b57f3"
+    "60242bab31c632cbe845010960e316b1de39199cbdeacdf39bb8a3436c74dada"
 )
 PHASE2B_ENTITIES = (
     "Actor",

@@ -94,6 +94,62 @@ as $$
   )
 $$;
 
+create function neokai.source_revision_proposal_hash(
+  source_id uuid,
+  created_by_actor_id uuid,
+  revision_number bigint,
+  revision_key_hash text,
+  content jsonb,
+  epistemic_status neokai.epistemic_status,
+  governance_status neokai.governance_status,
+  supersedes_revision_id uuid
+)
+returns text
+language sql
+immutable
+set search_path = pg_catalog, neokai
+as $$
+  select neokai.canonical_sha256(
+    jsonb_build_object(
+      'source_id', source_id,
+      'created_by_actor_id', created_by_actor_id,
+      'revision_number', revision_number,
+      'revision_key_hash', revision_key_hash,
+      'content', content,
+      'epistemic_status', epistemic_status,
+      'governance_status', governance_status,
+      'supersedes_revision_id', supersedes_revision_id
+    )
+  )
+$$;
+
+create function neokai.state_event_proposal_hash(
+  target_kind text,
+  target_id uuid,
+  event_sequence bigint,
+  epistemic_status neokai.epistemic_status,
+  governance_status neokai.governance_status,
+  reason_hash text,
+  created_by_actor_id uuid
+)
+returns text
+language sql
+immutable
+set search_path = pg_catalog, neokai
+as $$
+  select neokai.canonical_sha256(
+    jsonb_build_object(
+      'target_kind', target_kind,
+      'target_id', target_id,
+      'event_sequence', event_sequence,
+      'epistemic_status', epistemic_status,
+      'governance_status', governance_status,
+      'reason_hash', reason_hash,
+      'created_by_actor_id', created_by_actor_id
+    )
+  )
+$$;
+
 create function neokai.jsonb_has_only_keys(
   value jsonb,
   allowed_keys text[]
@@ -109,6 +165,24 @@ as $$
       select 1
       from jsonb_object_keys(value) as key_name
       where not key_name = any(allowed_keys)
+    )
+$$;
+
+create function neokai.jsonb_array_objects_have_only_keys(
+  value jsonb,
+  allowed_keys text[]
+)
+returns boolean
+language sql
+immutable
+strict
+set search_path = pg_catalog, neokai
+as $$
+  select jsonb_typeof(value) = 'array'
+    and not exists (
+      select 1
+      from jsonb_array_elements(value) as element(item)
+      where not neokai.jsonb_has_only_keys(element.item, allowed_keys)
     )
 $$;
 
@@ -188,6 +262,68 @@ begin
     or new.kind <> old.kind
     or new.created_at <> old.created_at then
     raise exception 'actor identity and kind are immutable'
+      using errcode = '55000';
+  end if;
+  new.version := old.version + 1;
+  new.updated_at := clock_timestamp();
+  return new;
+end
+$$;
+
+create function neokai.advance_mission_version()
+returns trigger
+language plpgsql
+set search_path = pg_catalog
+as $$
+begin
+  perform pg_advisory_xact_lock(hashtextextended(old.id::text, 11));
+  if new.id <> old.id
+    or new.created_by_actor_id <> old.created_by_actor_id
+    or new.mission_key <> old.mission_key
+    or new.epistemic_status <> old.epistemic_status
+    or new.governance_status <> old.governance_status
+    or new.bootstrap_evidence_hash
+      is distinct from old.bootstrap_evidence_hash
+    or new.supersedes_mission_id is distinct from old.supersedes_mission_id
+    or new.created_at <> old.created_at then
+    raise exception 'mission identity and state require append-only history'
+      using errcode = '55000';
+  end if;
+  new.version := old.version + 1;
+  new.updated_at := clock_timestamp();
+  return new;
+end
+$$;
+
+create function neokai.advance_source_version()
+returns trigger
+language plpgsql
+set search_path = pg_catalog
+as $$
+begin
+  perform 1
+  from neokai.missions
+  where id = old.mission_id
+  for share;
+  if not found then
+    raise exception 'source requires an existing mission'
+      using errcode = '23503';
+  end if;
+  perform pg_advisory_xact_lock(
+    hashtextextended(old.mission_id::text, 11)
+  );
+  if new.id <> old.id
+    or new.created_by_actor_id <> old.created_by_actor_id
+    or new.mission_id <> old.mission_id
+    or new.source_key <> old.source_key
+    or new.source_kind <> old.source_kind
+    or new.epistemic_status <> old.epistemic_status
+    or new.governance_status <> old.governance_status
+    or new.bootstrap_evidence_hash
+      is distinct from old.bootstrap_evidence_hash
+    or new.supersedes_source_id is distinct from old.supersedes_source_id
+    or new.created_at <> old.created_at then
+    raise exception 'source identity and state require append-only history'
       using errcode = '55000';
   end if;
   new.version := old.version + 1;
@@ -286,14 +422,55 @@ create table neokai.actor_bindings (
   )
 );
 
+create function neokai.assert_human_bootstrap(
+  bootstrap_actor_id uuid,
+  bootstrap_evidence_hash text
+)
+returns void
+language plpgsql
+security definer
+set search_path = pg_catalog, neokai
+as $$
+declare
+  actor_type neokai.actor_kind;
+  has_active_binding boolean;
+begin
+  select actor.kind
+  into actor_type
+  from neokai.actors as actor
+  where actor.id = bootstrap_actor_id;
+  select exists (
+    select 1
+    from neokai.actor_bindings as binding
+    where binding.actor_id = bootstrap_actor_id
+      and binding.governance_status = 'approved'
+      and binding.valid_from <= clock_timestamp()
+      and (
+        binding.valid_until is null
+        or binding.valid_until > clock_timestamp()
+      )
+  )
+  into has_active_binding;
+  if actor_type is distinct from 'human'::neokai.actor_kind
+    or not has_active_binding
+    or bootstrap_evidence_hash is null
+    or bootstrap_evidence_hash !~ '^[0-9a-f]{64}$' then
+    raise exception 'approved bootstrap state requires bound human evidence'
+      using errcode = '55000';
+  end if;
+end
+$$;
+
 create table neokai.missions (
   id uuid primary key default gen_random_uuid(),
+  created_by_actor_id uuid not null references neokai.actors(id),
   mission_key text not null unique,
   title text not null,
   content_hash text not null,
   epistemic_status neokai.epistemic_status not null default 'proposed',
   governance_status neokai.governance_status not null default 'candidate',
   metadata jsonb not null default '{}'::jsonb,
+  bootstrap_evidence_hash text,
   supersedes_mission_id uuid references neokai.missions(id),
   version bigint not null default 1 check (version > 0),
   created_at timestamptz not null default clock_timestamp(),
@@ -303,6 +480,17 @@ create table neokai.missions (
   ),
   constraint missions_content_hash check (
     content_hash ~ '^[0-9a-f]{64}$'
+  ),
+  constraint missions_bootstrap_evidence check (
+    (
+      governance_status = 'approved'
+      and bootstrap_evidence_hash is not null
+      and bootstrap_evidence_hash ~ '^[0-9a-f]{64}$'
+    )
+    or (
+      governance_status <> 'approved'
+      and bootstrap_evidence_hash is null
+    )
   ),
   constraint missions_metadata_object check (
     neokai.jsonb_has_only_keys(
@@ -318,15 +506,39 @@ create table neokai.missions (
   )
 );
 
+create function neokai.validate_mission_insert()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, neokai
+as $$
+begin
+  if new.governance_status = 'approved' then
+    perform neokai.assert_human_bootstrap(
+      new.created_by_actor_id,
+      new.bootstrap_evidence_hash
+    );
+  end if;
+  return new;
+end
+$$;
+
+create trigger missions_validate_insert
+before insert on neokai.missions
+for each row
+execute function neokai.validate_mission_insert();
+
 create table neokai.sources (
   id uuid primary key default gen_random_uuid(),
   mission_id uuid not null references neokai.missions(id),
+  created_by_actor_id uuid not null references neokai.actors(id),
   source_key text not null,
   source_kind text not null,
   content_hash text not null,
   epistemic_status neokai.epistemic_status not null default 'observed',
   governance_status neokai.governance_status not null default 'candidate',
   metadata jsonb not null default '{}'::jsonb,
+  bootstrap_evidence_hash text,
   supersedes_source_id uuid references neokai.sources(id),
   version bigint not null default 1 check (version > 0),
   created_at timestamptz not null default clock_timestamp(),
@@ -340,6 +552,17 @@ create table neokai.sources (
   ),
   constraint sources_content_hash check (
     content_hash ~ '^[0-9a-f]{64}$'
+  ),
+  constraint sources_bootstrap_evidence check (
+    (
+      governance_status = 'approved'
+      and bootstrap_evidence_hash is not null
+      and bootstrap_evidence_hash ~ '^[0-9a-f]{64}$'
+    )
+    or (
+      governance_status <> 'approved'
+      and bootstrap_evidence_hash is null
+    )
   ),
   constraint sources_metadata_object check (
     neokai.jsonb_has_only_keys(
@@ -355,15 +578,51 @@ create table neokai.sources (
   )
 );
 
+create function neokai.serialize_source_insert()
+returns trigger
+language plpgsql
+set search_path = pg_catalog
+as $$
+begin
+  perform 1
+  from neokai.missions
+  where id = new.mission_id
+  for share;
+  if not found then
+    raise exception 'source requires an existing mission'
+      using errcode = '23503';
+  end if;
+  perform pg_advisory_xact_lock(
+    hashtextextended(new.mission_id::text, 11)
+  );
+  if new.governance_status = 'approved' then
+    perform neokai.assert_human_bootstrap(
+      new.created_by_actor_id,
+      new.bootstrap_evidence_hash
+    );
+  end if;
+  return new;
+end
+$$;
+
+create trigger sources_serialize_insert
+before insert on neokai.sources
+for each row
+execute function neokai.serialize_source_insert();
+
 create table neokai.source_revisions (
   id uuid primary key default gen_random_uuid(),
   source_id uuid not null references neokai.sources(id),
+  created_by_actor_id uuid not null references neokai.actors(id),
   revision_number bigint not null check (revision_number > 0),
   revision_key_hash text not null,
+  proposal_hash text not null,
   canonical_hash text not null,
   content jsonb not null default '{}'::jsonb,
   epistemic_status neokai.epistemic_status not null default 'observed',
   governance_status neokai.governance_status not null default 'candidate',
+  approval_decision_id uuid,
+  bootstrap_evidence_hash text,
   supersedes_revision_id uuid references neokai.source_revisions(id),
   created_at timestamptz not null default clock_timestamp(),
   unique (source_id, revision_number),
@@ -373,6 +632,30 @@ create table neokai.source_revisions (
   ),
   constraint source_revisions_canonical_hash check (
     canonical_hash ~ '^[0-9a-f]{64}$'
+  ),
+  constraint source_revisions_proposal_hash check (
+    proposal_hash ~ '^[0-9a-f]{64}$'
+  ),
+  constraint source_revisions_approval_evidence check (
+    (
+      governance_status = 'approved'
+      and (
+        approval_decision_id is not null
+        or (
+          bootstrap_evidence_hash is not null
+          and bootstrap_evidence_hash ~ '^[0-9a-f]{64}$'
+        )
+      )
+      and not (
+        approval_decision_id is not null
+        and bootstrap_evidence_hash is not null
+      )
+    )
+    or (
+      governance_status <> 'approved'
+      and approval_decision_id is null
+      and bootstrap_evidence_hash is null
+    )
   ),
   constraint source_revisions_content_object check (
     neokai.jsonb_has_only_keys(
@@ -388,22 +671,325 @@ create table neokai.source_revisions (
   )
 );
 
+create table neokai.mission_state_events (
+  id uuid primary key default gen_random_uuid(),
+  mission_id uuid not null references neokai.missions(id),
+  event_sequence bigint not null check (event_sequence > 0),
+  epistemic_status neokai.epistemic_status not null,
+  governance_status neokai.governance_status not null,
+  reason_hash text not null,
+  approval_decision_id uuid,
+  created_by_actor_id uuid not null references neokai.actors(id),
+  created_at timestamptz not null default clock_timestamp(),
+  unique (mission_id, event_sequence),
+  constraint mission_state_events_reason_hash check (
+    reason_hash ~ '^[0-9a-f]{64}$'
+  )
+);
+
+create table neokai.source_state_events (
+  id uuid primary key default gen_random_uuid(),
+  source_id uuid not null references neokai.sources(id),
+  event_sequence bigint not null check (event_sequence > 0),
+  epistemic_status neokai.epistemic_status not null,
+  governance_status neokai.governance_status not null,
+  reason_hash text not null,
+  approval_decision_id uuid,
+  created_by_actor_id uuid not null references neokai.actors(id),
+  created_at timestamptz not null default clock_timestamp(),
+  unique (source_id, event_sequence),
+  constraint source_state_events_reason_hash check (
+    reason_hash ~ '^[0-9a-f]{64}$'
+  )
+);
+
+create function neokai.validate_mission_state_event()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, neokai
+as $$
+declare
+  next_sequence bigint;
+  current_governance neokai.governance_status;
+  has_human_approval boolean;
+begin
+  perform 1
+  from neokai.missions
+  where id = new.mission_id
+  for share;
+  if not found then
+    raise exception 'mission state event requires an existing mission'
+      using errcode = '23503';
+  end if;
+  perform pg_advisory_xact_lock(
+    hashtextextended(new.mission_id::text, 11)
+  );
+  perform pg_advisory_xact_lock(hashtextextended(new.mission_id::text, 1));
+  select coalesce(max(event_sequence), 0) + 1
+  into next_sequence
+  from neokai.mission_state_events
+  where mission_id = new.mission_id;
+  if new.event_sequence <> next_sequence then
+    raise exception 'mission state event sequence is not contiguous'
+      using errcode = '55000';
+  end if;
+  select coalesce(
+    (
+      select event.governance_status
+      from neokai.mission_state_events as event
+      where event.mission_id = new.mission_id
+      order by event.event_sequence desc
+      limit 1
+    ),
+    mission.governance_status
+  )
+  into current_governance
+  from neokai.missions as mission
+  where mission.id = new.mission_id;
+  if new.governance_status = 'approved'
+    and current_governance <> 'approved' then
+    select exists (
+      select 1
+      from neokai.approval_requests as request
+      join neokai.approval_decisions as decision
+        on decision.approval_request_id = request.id
+      where decision.id = new.approval_decision_id
+        and request.target_kind = 'mission'
+        and request.target_id = new.mission_id
+        and decision.outcome = 'approve'
+        and decision.decided_by_actor_id = new.created_by_actor_id
+        and request.diff_hash = neokai.state_event_proposal_hash(
+          'mission',
+          new.mission_id,
+          new.event_sequence,
+          new.epistemic_status,
+          new.governance_status,
+          new.reason_hash,
+          new.created_by_actor_id
+        )
+        and request.target_content_hash = neokai.current_target_hash(
+          'mission',
+          new.mission_id
+        )
+    )
+    into has_human_approval;
+    if not has_human_approval then
+      raise exception 'approved mission state requires a human decision'
+        using errcode = '55000';
+    end if;
+  elsif new.approval_decision_id is not null then
+    raise exception 'mission state approval evidence is not applicable'
+      using errcode = '55000';
+  end if;
+  new.created_at := clock_timestamp();
+  return new;
+end
+$$;
+
+create trigger mission_state_events_validate
+before insert on neokai.mission_state_events
+for each row
+execute function neokai.validate_mission_state_event();
+
+create function neokai.validate_source_state_event()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, neokai
+as $$
+declare
+  next_sequence bigint;
+  source_mission_id uuid;
+  current_governance neokai.governance_status;
+  has_human_approval boolean;
+begin
+  select source.mission_id
+  into source_mission_id
+  from neokai.sources as source
+  where source.id = new.source_id
+  for share;
+  if source_mission_id is null then
+    raise exception 'source state event requires an existing source'
+      using errcode = '23503';
+  end if;
+  perform pg_advisory_xact_lock(
+    hashtextextended(source_mission_id::text, 11)
+  );
+  perform pg_advisory_xact_lock(hashtextextended(new.source_id::text, 2));
+  select coalesce(max(event_sequence), 0) + 1
+  into next_sequence
+  from neokai.source_state_events
+  where source_id = new.source_id;
+  if new.event_sequence <> next_sequence then
+    raise exception 'source state event sequence is not contiguous'
+      using errcode = '55000';
+  end if;
+  select coalesce(
+    (
+      select event.governance_status
+      from neokai.source_state_events as event
+      where event.source_id = new.source_id
+      order by event.event_sequence desc
+      limit 1
+    ),
+    source.governance_status
+  )
+  into current_governance
+  from neokai.sources as source
+  where source.id = new.source_id;
+  if new.governance_status = 'approved'
+    and current_governance <> 'approved' then
+    select exists (
+      select 1
+      from neokai.approval_requests as request
+      join neokai.approval_decisions as decision
+        on decision.approval_request_id = request.id
+      where decision.id = new.approval_decision_id
+        and request.target_kind = 'source'
+        and request.target_id = new.source_id
+        and decision.outcome = 'approve'
+        and decision.decided_by_actor_id = new.created_by_actor_id
+        and request.diff_hash = neokai.state_event_proposal_hash(
+          'source',
+          new.source_id,
+          new.event_sequence,
+          new.epistemic_status,
+          new.governance_status,
+          new.reason_hash,
+          new.created_by_actor_id
+        )
+        and request.target_content_hash = neokai.current_target_hash(
+          'source',
+          new.source_id
+        )
+    )
+    into has_human_approval;
+    if not has_human_approval then
+      raise exception 'approved source state requires a human decision'
+        using errcode = '55000';
+    end if;
+  elsif new.approval_decision_id is not null then
+    raise exception 'source state approval evidence is not applicable'
+      using errcode = '55000';
+  end if;
+  new.created_at := clock_timestamp();
+  return new;
+end
+$$;
+
+create trigger source_state_events_validate
+before insert on neokai.source_state_events
+for each row
+execute function neokai.validate_source_state_event();
+
 create function neokai.prepare_source_revision()
 returns trigger
 language plpgsql
 security definer
 set search_path = pg_catalog, neokai
 as $$
+declare
+  source_mission_id uuid;
+  current_revision_id uuid;
+  current_revision_number bigint;
+  approval_is_valid boolean;
 begin
+  select source.mission_id
+  into source_mission_id
+  from neokai.sources as source
+  where source.id = new.source_id
+  for share;
+  if source_mission_id is null then
+    raise exception 'source revision requires an existing source'
+      using errcode = '23503';
+  end if;
+  perform pg_advisory_xact_lock(
+    hashtextextended(source_mission_id::text, 11)
+  );
+  select revision.id, revision.revision_number
+  into current_revision_id, current_revision_number
+  from neokai.source_revisions as revision
+  where revision.source_id = new.source_id
+  order by revision.revision_number desc, revision.created_at desc, revision.id
+  limit 1;
+  if current_revision_id is null then
+    if new.revision_number <> 1 or new.supersedes_revision_id is not null then
+      raise exception 'first source revision must start at revision one'
+        using errcode = '55000';
+    end if;
+  elsif new.revision_number <> current_revision_number + 1
+    or new.supersedes_revision_id is distinct from current_revision_id then
+    raise exception 'source revision must succeed the current source head'
+      using errcode = '55000';
+  end if;
+  new.proposal_hash := neokai.source_revision_proposal_hash(
+    new.source_id,
+    new.created_by_actor_id,
+    new.revision_number,
+    new.revision_key_hash,
+    new.content,
+    new.epistemic_status,
+    new.governance_status,
+    new.supersedes_revision_id
+  );
+  if new.governance_status = 'approved' then
+    if current_revision_id is null then
+      if new.approval_decision_id is not null then
+        raise exception 'first approved revision requires bootstrap evidence'
+          using errcode = '55000';
+      end if;
+      perform neokai.assert_human_bootstrap(
+        new.created_by_actor_id,
+        new.bootstrap_evidence_hash
+      );
+    else
+      if new.bootstrap_evidence_hash is not null
+        or new.approval_decision_id is null then
+        raise exception 'approved successor requires an approval decision'
+          using errcode = '55000';
+      end if;
+      select exists (
+        select 1
+        from neokai.approval_decisions as decision
+        join neokai.approval_requests as request
+          on request.id = decision.approval_request_id
+        where decision.id = new.approval_decision_id
+          and decision.outcome = 'approve'
+          and request.target_kind = 'source_revision'
+          and request.target_id = current_revision_id
+          and request.authorized_actor_id = new.created_by_actor_id
+          and request.diff_hash = new.proposal_hash
+          and request.target_content_hash = (
+            select revision.canonical_hash
+            from neokai.source_revisions as revision
+            where revision.id = current_revision_id
+          )
+      )
+      into approval_is_valid;
+      if not approval_is_valid then
+        raise exception 'source revision approval provenance is invalid'
+          using errcode = '55000';
+      end if;
+    end if;
+  elsif new.approval_decision_id is not null
+    or new.bootstrap_evidence_hash is not null then
+    raise exception 'non-approved revision cannot carry approval evidence'
+      using errcode = '55000';
+  end if;
   new.created_at := clock_timestamp();
   new.canonical_hash := neokai.canonical_sha256(
     jsonb_build_object(
       'source_id', new.source_id,
+      'created_by_actor_id', new.created_by_actor_id,
       'revision_number', new.revision_number,
       'revision_key_hash', new.revision_key_hash,
+      'proposal_hash', new.proposal_hash,
       'content', new.content,
       'epistemic_status', new.epistemic_status,
       'governance_status', new.governance_status,
+      'approval_decision_id', new.approval_decision_id,
+      'bootstrap_evidence_hash', new.bootstrap_evidence_hash,
       'supersedes_revision_id', new.supersedes_revision_id
     )
   );
@@ -416,7 +1002,176 @@ before insert on neokai.source_revisions
 for each row
 execute function neokai.prepare_source_revision();
 
-create function neokai.source_revision_state_hash(revision_ids uuid[])
+create function neokai.mission_state_snapshot(target_mission_id uuid)
+returns jsonb
+language sql
+stable
+strict
+set search_path = pg_catalog, neokai
+as $$
+  select jsonb_build_object(
+    'mission_id', mission.id,
+    'created_by_actor_id', mission.created_by_actor_id,
+    'version', mission.version,
+    'content_hash', mission.content_hash,
+    'bootstrap_evidence_hash', mission.bootstrap_evidence_hash,
+    'state_event_id', latest.id,
+    'state_event_sequence', latest.event_sequence,
+    'state_reason_hash', latest.reason_hash,
+    'state_approval_decision_id', latest.approval_decision_id,
+    'epistemic_status', coalesce(
+      latest.epistemic_status,
+      mission.epistemic_status
+    ),
+    'governance_status', coalesce(
+      latest.governance_status,
+      mission.governance_status
+    )
+  )
+  from neokai.missions as mission
+  left join lateral (
+    select
+      event.id,
+      event.event_sequence,
+      event.reason_hash,
+      event.approval_decision_id,
+      event.epistemic_status,
+      event.governance_status
+    from neokai.mission_state_events as event
+    where event.mission_id = mission.id
+    order by event.event_sequence desc
+    limit 1
+  ) as latest on true
+  where mission.id = target_mission_id
+$$;
+
+create function neokai.source_state_snapshot(target_source_id uuid)
+returns jsonb
+language sql
+stable
+strict
+set search_path = pg_catalog, neokai
+as $$
+  select jsonb_build_object(
+    'source_id', source.id,
+    'mission_id', source.mission_id,
+    'created_by_actor_id', source.created_by_actor_id,
+    'version', source.version,
+    'content_hash', source.content_hash,
+    'bootstrap_evidence_hash', source.bootstrap_evidence_hash,
+    'state_event_id', latest.id,
+    'state_event_sequence', latest.event_sequence,
+    'state_reason_hash', latest.reason_hash,
+    'state_approval_decision_id', latest.approval_decision_id,
+    'epistemic_status', coalesce(
+      latest.epistemic_status,
+      source.epistemic_status
+    ),
+    'governance_status', coalesce(
+      latest.governance_status,
+      source.governance_status
+    )
+  )
+  from neokai.sources as source
+  left join lateral (
+    select
+      event.id,
+      event.event_sequence,
+      event.reason_hash,
+      event.approval_decision_id,
+      event.epistemic_status,
+      event.governance_status
+    from neokai.source_state_events as event
+    where event.source_id = source.id
+    order by event.event_sequence desc
+    limit 1
+  ) as latest on true
+  where source.id = target_source_id
+$$;
+
+create function neokai.current_source_revision_id(target_source_id uuid)
+returns uuid
+language sql
+stable
+strict
+set search_path = pg_catalog, neokai
+as $$
+  select revision.id
+  from neokai.source_revisions as revision
+  where revision.source_id = target_source_id
+  order by revision.revision_number desc, revision.created_at desc, revision.id
+  limit 1
+$$;
+
+create function neokai.source_revision_vector(revision_ids uuid[])
+returns jsonb
+language sql
+stable
+strict
+set search_path = pg_catalog, neokai
+as $$
+  select coalesce(
+    jsonb_agg(
+      jsonb_build_object(
+        'revision_id', revision.id,
+        'source_id', source.id,
+        'source_state', neokai.source_state_snapshot(source.id),
+        'revision_number', revision.revision_number,
+        'canonical_hash', revision.canonical_hash,
+        'epistemic_status', revision.epistemic_status,
+        'governance_status', revision.governance_status
+      )
+      order by source.id, revision.id
+    ),
+    '[]'::jsonb
+  )
+  from unnest(revision_ids) as requested(id)
+  join neokai.source_revisions as revision
+    on revision.id = requested.id
+  join neokai.sources as source
+    on source.id = revision.source_id
+$$;
+
+create function neokai.authoritative_source_state(target_mission_id uuid)
+returns jsonb
+language sql
+stable
+strict
+set search_path = pg_catalog, neokai
+as $$
+  select coalesce(
+    jsonb_agg(
+      jsonb_build_object(
+        'source_state', neokai.source_state_snapshot(source.id),
+        'head_revision', case
+          when revision.id is null then null
+          else jsonb_build_object(
+            'revision_id', revision.id,
+            'revision_number', revision.revision_number,
+            'canonical_hash', revision.canonical_hash,
+            'epistemic_status', revision.epistemic_status,
+            'governance_status', revision.governance_status
+          )
+        end
+      )
+      order by source.id
+    ),
+    '[]'::jsonb
+  )
+  from neokai.sources as source
+  left join lateral (
+    select head.*
+    from neokai.source_revisions as head
+    where head.source_id = source.id
+    order by head.revision_number desc, head.created_at desc, head.id
+    limit 1
+  ) as revision on true
+  where source.mission_id = target_mission_id
+$$;
+
+create function neokai.authoritative_source_state_hash(
+  target_mission_id uuid
+)
 returns text
 language sql
 stable
@@ -424,20 +1179,38 @@ strict
 set search_path = pg_catalog, neokai
 as $$
   select neokai.canonical_sha256(
-    coalesce(
-      jsonb_agg(
-        jsonb_build_object(
-          'id', revision.id,
-          'canonical_hash', revision.canonical_hash
-        )
-        order by revision.id
-      ),
-      '[]'::jsonb
-    )
+    neokai.authoritative_source_state(target_mission_id)
   )
-  from unnest(revision_ids) as requested(id)
-  join neokai.source_revisions as revision
-    on revision.id = requested.id
+$$;
+
+create function neokai.authoritative_approval_state(
+  target_mission_id uuid
+)
+returns jsonb
+language sql
+stable
+strict
+set search_path = pg_catalog, neokai
+as $$
+  select jsonb_build_object(
+    'mission', neokai.mission_state_snapshot(target_mission_id),
+    'sources', neokai.authoritative_source_state(target_mission_id),
+    'approval_requests', '[]'::jsonb
+  )
+$$;
+
+create function neokai.authoritative_approval_state_hash(
+  target_mission_id uuid
+)
+returns text
+language sql
+stable
+strict
+set search_path = pg_catalog, neokai
+as $$
+  select neokai.canonical_sha256(
+    neokai.authoritative_approval_state(target_mission_id)
+  )
 $$;
 
 create table neokai.context_packets (
@@ -446,7 +1219,10 @@ create table neokai.context_packets (
   actor_id uuid not null references neokai.actors(id),
   created_by_actor_id uuid not null references neokai.actors(id),
   git_commit_sha text not null,
-  source_revision_ids uuid[] not null,
+  approved_source_revision_ids uuid[] not null,
+  candidate_source_revision_ids uuid[] not null default '{}'::uuid[],
+  approved_source_state_hash text not null,
+  candidate_source_state_hash text not null,
   source_revision_state_hash text not null,
   approval_state jsonb not null default '{}'::jsonb,
   approval_state_hash text not null,
@@ -464,6 +1240,12 @@ create table neokai.context_packets (
   constraint context_packets_source_hash check (
     source_revision_state_hash ~ '^[0-9a-f]{64}$'
   ),
+  constraint context_packets_approved_source_hash check (
+    approved_source_state_hash ~ '^[0-9a-f]{64}$'
+  ),
+  constraint context_packets_candidate_source_hash check (
+    candidate_source_state_hash ~ '^[0-9a-f]{64}$'
+  ),
   constraint context_packets_approval_hash check (
     approval_state_hash ~ '^[0-9a-f]{64}$'
   ),
@@ -471,12 +1253,12 @@ create table neokai.context_packets (
     canonical_hash ~ '^[0-9a-f]{64}$'
   ),
   constraint context_packets_source_count check (
-    cardinality(source_revision_ids) > 0
+    cardinality(approved_source_revision_ids) > 0
   ),
   constraint context_packets_context_objects check (
     neokai.jsonb_has_only_keys(
       approval_state,
-      array['state', 'request_ids', 'decision_ids']
+      array['mission', 'sources', 'approval_requests']
     )
     and neokai.jsonb_has_only_keys(
       approved_context,
@@ -489,7 +1271,10 @@ create table neokai.context_packets (
   ),
   constraint context_packets_candidate_opt_in check (
     candidate_context_requested
-    or candidate_context = '{}'::jsonb
+    or (
+      candidate_context = '{}'::jsonb
+      and cardinality(candidate_source_revision_ids) = 0
+    )
   ),
   constraint context_packets_payload_safe check (
     neokai.payload_is_safe(approval_state)
@@ -509,48 +1294,104 @@ security definer
 set search_path = pg_catalog, neokai
 as $$
 declare
-  distinct_revision_count integer;
-  existing_revision_count integer;
-  mission_revision_count integer;
+  approved_invalid_count integer;
+  candidate_invalid_count integer;
+  combined_count integer;
+  combined_distinct_count integer;
 begin
+  if new.approved_source_state_hash is not null
+    or new.candidate_source_state_hash is not null
+    or new.source_revision_state_hash is not null
+    or new.approval_state <> '{}'::jsonb
+    or new.approval_state_hash is not null
+    or new.canonical_hash is not null then
+    raise exception 'context packet derived state is server controlled'
+      using errcode = '55000';
+  end if;
+  perform pg_advisory_xact_lock(
+    hashtextextended(new.mission_id::text, 11)
+  );
   new.created_at := clock_timestamp();
   new.expires_at := new.created_at + interval '6 hours';
 
   select
-    count(distinct requested.id),
-    count(revision.id),
-    count(revision.id) filter (where source.mission_id = new.mission_id)
-  into
-    distinct_revision_count,
-    existing_revision_count,
-    mission_revision_count
-  from unnest(new.source_revision_ids) as requested(id)
+    count(*) filter (
+      where revision.id is null
+        or source.mission_id <> new.mission_id
+        or neokai.current_source_revision_id(source.id) <> revision.id
+        or revision.governance_status <> 'approved'
+        or revision.epistemic_status not in ('observed', 'validated')
+        or neokai.source_state_snapshot(source.id) ->> 'governance_status'
+          <> 'approved'
+        or neokai.source_state_snapshot(source.id) ->> 'epistemic_status'
+          not in ('observed', 'validated')
+    )
+  into approved_invalid_count
+  from unnest(new.approved_source_revision_ids) as requested(id)
   left join neokai.source_revisions as revision
     on revision.id = requested.id
   left join neokai.sources as source
     on source.id = revision.source_id;
 
-  if distinct_revision_count <> cardinality(new.source_revision_ids)
-    or existing_revision_count <> cardinality(new.source_revision_ids)
-    or mission_revision_count <> cardinality(new.source_revision_ids) then
-    raise exception 'context packet revisions must be unique and mission-bound'
+  select
+    count(*) filter (
+      where revision.id is null
+        or source.mission_id <> new.mission_id
+        or neokai.current_source_revision_id(source.id) <> revision.id
+        or (
+          revision.governance_status = 'approved'
+          and revision.epistemic_status in ('observed', 'validated')
+          and neokai.source_state_snapshot(source.id)
+            ->> 'governance_status' = 'approved'
+          and neokai.source_state_snapshot(source.id)
+            ->> 'epistemic_status' in ('observed', 'validated')
+        )
+    )
+  into candidate_invalid_count
+  from unnest(new.candidate_source_revision_ids) as requested(id)
+  left join neokai.source_revisions as revision
+    on revision.id = requested.id
+  left join neokai.sources as source
+    on source.id = revision.source_id;
+
+  select count(*), count(distinct requested.id)
+  into combined_count, combined_distinct_count
+  from unnest(
+    new.approved_source_revision_ids
+    || new.candidate_source_revision_ids
+  ) as requested(id);
+
+  if approved_invalid_count <> 0
+    or candidate_invalid_count <> 0
+    or combined_count <> combined_distinct_count then
+    raise exception 'context packet revision partitions are invalid'
       using errcode = '23514';
   end if;
 
+  new.approved_source_state_hash := neokai.canonical_sha256(
+    neokai.source_revision_vector(new.approved_source_revision_ids)
+  );
+  new.candidate_source_state_hash := neokai.canonical_sha256(
+    neokai.source_revision_vector(new.candidate_source_revision_ids)
+  );
   new.source_revision_state_hash :=
-    neokai.source_revision_state_hash(new.source_revision_ids);
+    neokai.authoritative_source_state_hash(new.mission_id);
+  new.approval_state :=
+    neokai.authoritative_approval_state(new.mission_id);
   new.approval_state_hash :=
-    neokai.canonical_sha256(new.approval_state);
+    neokai.authoritative_approval_state_hash(new.mission_id);
   new.canonical_hash := neokai.canonical_sha256(
     jsonb_build_object(
       'mission_id', new.mission_id,
       'actor_id', new.actor_id,
       'created_by_actor_id', new.created_by_actor_id,
       'git_commit_sha', new.git_commit_sha,
-      'source_revision_ids', (
-        select jsonb_agg(requested.id order by requested.id)
-        from unnest(new.source_revision_ids) as requested(id)
-      ),
+      'approved_source_revision_ids',
+        new.approved_source_revision_ids,
+      'candidate_source_revision_ids',
+        new.candidate_source_revision_ids,
+      'approved_source_state_hash', new.approved_source_state_hash,
+      'candidate_source_state_hash', new.candidate_source_state_hash,
       'source_revision_state_hash', new.source_revision_state_hash,
       'approval_state', new.approval_state,
       'approval_state_hash', new.approval_state_hash,
@@ -587,6 +1428,8 @@ set search_path = pg_catalog, neokai
 as $$
 declare
   packet neokai.context_packets%rowtype;
+  current_source_state_hash text;
+  current_approval_state_hash text;
 begin
   select *
   into packet
@@ -597,6 +1440,9 @@ begin
     raise exception 'context packet not found'
       using errcode = '23503';
   end if;
+  perform pg_advisory_xact_lock(
+    hashtextextended(packet.mission_id::text, 11)
+  );
   if clock_timestamp() >= packet.expires_at then
     raise exception 'context packet expired'
       using errcode = '55000';
@@ -611,6 +1457,18 @@ begin
   end if;
   if packet.git_commit_sha <> expected_git_commit_sha then
     raise exception 'context packet commit drift'
+      using errcode = '55000';
+  end if;
+  current_source_state_hash :=
+    neokai.authoritative_source_state_hash(packet.mission_id);
+  if packet.source_revision_state_hash <> current_source_state_hash then
+    raise exception 'context packet authoritative source state is stale'
+      using errcode = '55000';
+  end if;
+  current_approval_state_hash :=
+    neokai.authoritative_approval_state_hash(packet.mission_id);
+  if packet.approval_state_hash <> current_approval_state_hash then
+    raise exception 'context packet authoritative approval state is stale'
       using errcode = '55000';
   end if;
   if packet.source_revision_state_hash
@@ -645,6 +1503,13 @@ create table neokai.run_receipts (
   output_governance_status neokai.governance_status,
   artifact_hash text,
   payload jsonb not null default '{}'::jsonb,
+  actions jsonb not null,
+  artifacts jsonb not null,
+  verification jsonb not null,
+  external_changes jsonb not null,
+  failures jsonb not null,
+  next_state jsonb not null,
+  authority_context jsonb not null,
   created_at timestamptz not null default clock_timestamp(),
   unique (run_id, event_sequence),
   unique (run_id, idempotency_key),
@@ -674,6 +1539,54 @@ create table neokai.run_receipts (
   ),
   constraint run_receipts_payload_safe check (
     neokai.payload_is_safe(payload)
+  ),
+  constraint run_receipts_evidence_shapes check (
+    neokai.jsonb_array_objects_have_only_keys(
+      actions,
+      array['action', 'status', 'result_hash']
+    )
+    and neokai.jsonb_array_objects_have_only_keys(
+      artifacts,
+      array['artifact', 'artifact_hash', 'kind']
+    )
+    and neokai.jsonb_has_only_keys(
+      verification,
+      array['status', 'checks', 'summary_hash']
+    )
+    and neokai.jsonb_array_objects_have_only_keys(
+      external_changes,
+      array['system', 'change_hash', 'status']
+    )
+    and neokai.jsonb_array_objects_have_only_keys(
+      failures,
+      array['code', 'message_hash', 'retryable']
+    )
+    and neokai.jsonb_has_only_keys(
+      next_state,
+      array['state', 'state_hash', 'notes']
+    )
+    and neokai.jsonb_has_only_keys(
+      authority_context,
+      array[
+        'actor_id',
+        'context_packet_hash',
+        'execution_grant_id',
+        'risk_tier',
+        'capability_key'
+      ]
+    )
+    and verification <> '{}'::jsonb
+    and next_state <> '{}'::jsonb
+    and authority_context <> '{}'::jsonb
+  ),
+  constraint run_receipts_evidence_safe check (
+    neokai.payload_is_safe(actions)
+    and neokai.payload_is_safe(artifacts)
+    and neokai.payload_is_safe(verification)
+    and neokai.payload_is_safe(external_changes)
+    and neokai.payload_is_safe(failures)
+    and neokai.payload_is_safe(next_state)
+    and neokai.payload_is_safe(authority_context)
   )
 );
 
@@ -697,6 +1610,8 @@ declare
   terminal_count integer;
   packet_mission_id uuid;
   start_receipt neokai.run_receipts%rowtype;
+  authorization_risk neokai.risk_tier;
+  authorization_capability text;
 begin
   perform pg_advisory_xact_lock(hashtextextended(new.run_id::text, 0));
 
@@ -724,6 +1639,21 @@ begin
       raise exception 'run start receipt must be first'
         using errcode = '55000';
     end if;
+    if new.execution_authorization_id is not null then
+      select request.risk_tier, request.capability_key
+      into authorization_risk, authorization_capability
+      from neokai.execution_authorizations as grant_record
+      join neokai.approval_requests as request
+        on request.id = grant_record.approval_request_id
+      where grant_record.id = new.execution_authorization_id;
+    end if;
+    new.authority_context := jsonb_build_object(
+      'actor_id', new.actor_id,
+      'context_packet_hash', new.context_packet_hash,
+      'execution_grant_id', new.execution_authorization_id,
+      'risk_tier', authorization_risk,
+      'capability_key', authorization_capability
+    );
     perform neokai.assert_context_packet_usable(
       new.context_packet_id,
       new.actor_id,
@@ -743,6 +1673,7 @@ begin
     from neokai.run_receipts
     where run_id = new.run_id
       and event = 'started';
+    new.authority_context := start_receipt.authority_context;
     if new.actor_id <> start_receipt.actor_id
       or new.mission_id <> start_receipt.mission_id
       or new.context_packet_id <> start_receipt.context_packet_id
@@ -754,7 +1685,8 @@ begin
       or new.execution_authorization_id
         is distinct from start_receipt.execution_authorization_id
       or new.single_human_exception_event_id
-        is distinct from start_receipt.single_human_exception_event_id then
+        is distinct from start_receipt.single_human_exception_event_id
+      or new.authority_context <> start_receipt.authority_context then
       raise exception 'run receipt binding differs from start receipt'
         using errcode = '55000';
     end if;
@@ -828,11 +1760,13 @@ declare
 begin
   case target_kind
     when 'mission' then
-      select content_hash into current_hash
-      from neokai.missions where id = target_id;
+      current_hash := neokai.canonical_sha256(
+        neokai.mission_state_snapshot(target_id)
+      );
     when 'source' then
-      select content_hash into current_hash
-      from neokai.sources where id = target_id;
+      current_hash := neokai.canonical_sha256(
+        neokai.source_state_snapshot(target_id)
+      );
     when 'source_revision' then
       select canonical_hash into current_hash
       from neokai.source_revisions where id = target_id;
@@ -841,6 +1775,43 @@ begin
       from neokai.context_packets where id = target_id;
   end case;
   return current_hash;
+end
+$$;
+
+create function neokai.approval_target_mission_id(
+  target_kind neokai.approval_target_kind,
+  target_id uuid
+)
+returns uuid
+language plpgsql
+stable
+security definer
+set search_path = pg_catalog, neokai
+as $$
+declare
+  target_mission_id uuid;
+begin
+  case target_kind
+    when 'mission' then
+      select mission.id into target_mission_id
+      from neokai.missions as mission
+      where mission.id = target_id;
+    when 'source' then
+      select source.mission_id into target_mission_id
+      from neokai.sources as source
+      where source.id = target_id;
+    when 'source_revision' then
+      select source.mission_id into target_mission_id
+      from neokai.source_revisions as revision
+      join neokai.sources as source
+        on source.id = revision.source_id
+      where revision.id = target_id;
+    when 'context_packet' then
+      select packet.mission_id into target_mission_id
+      from neokai.context_packets as packet
+      where packet.id = target_id;
+  end case;
+  return target_mission_id;
 end
 $$;
 
@@ -853,21 +1824,18 @@ language plpgsql
 security definer
 set search_path = pg_catalog, neokai
 as $$
+declare
+  target_mission_id uuid;
 begin
-  case target_kind
-    when 'mission' then
-      perform 1 from neokai.missions where id = target_id for update;
-    when 'source' then
-      perform 1 from neokai.sources where id = target_id for update;
-    when 'source_revision' then
-      perform 1 from neokai.source_revisions where id = target_id for update;
-    when 'context_packet' then
-      perform 1 from neokai.context_packets where id = target_id for update;
-  end case;
-  if not found then
+  target_mission_id :=
+    neokai.approval_target_mission_id(target_kind, target_id);
+  if target_mission_id is null then
     raise exception 'approval target not found'
       using errcode = '23503';
   end if;
+  perform pg_advisory_xact_lock(
+    hashtextextended(target_mission_id::text, 11)
+  );
 end
 $$;
 
@@ -931,6 +1899,8 @@ set search_path = pg_catalog, neokai
 as $$
 declare
   packet_expiry timestamptz;
+  packet_mission_id uuid;
+  target_mission_id uuid;
 begin
   if new.capability_status <> 'enabled' then
     raise exception 'disabled or deferred capability cannot be approved'
@@ -947,6 +1917,18 @@ begin
   if neokai.required_risk_tier(new.target_kind, new.capability_key)
     is distinct from new.risk_tier then
     raise exception 'capability and risk tier are not authorized'
+      using errcode = '55000';
+  end if;
+  select packet.mission_id
+  into packet_mission_id
+  from neokai.context_packets as packet
+  where packet.id = new.context_packet_id;
+  target_mission_id :=
+    neokai.approval_target_mission_id(new.target_kind, new.target_id);
+  if packet_mission_id is null
+    or target_mission_id is null
+    or packet_mission_id <> target_mission_id then
+    raise exception 'approval request packet and target missions differ'
       using errcode = '55000';
   end if;
   perform neokai.lock_approval_target(new.target_kind, new.target_id);
@@ -990,6 +1972,8 @@ create table neokai.approval_decisions (
     references neokai.approval_requests(id),
   decided_by_actor_id uuid not null references neokai.actors(id),
   actor_binding_id uuid not null references neokai.actor_bindings(id),
+  context_packet_id uuid not null references neokai.context_packets(id),
+  context_packet_hash text not null,
   outcome neokai.approval_outcome not null,
   expected_target_version bigint not null check (expected_target_version > 0),
   target_content_hash text not null,
@@ -1001,6 +1985,9 @@ create table neokai.approval_decisions (
   created_at timestamptz not null default clock_timestamp(),
   constraint approval_decisions_target_hash check (
     target_content_hash ~ '^[0-9a-f]{64}$'
+  ),
+  constraint approval_decisions_packet_hash check (
+    context_packet_hash ~ '^[0-9a-f]{64}$'
   ),
   constraint approval_decisions_evidence_hash check (
     evidence_hash ~ '^[0-9a-f]{64}$'
@@ -1021,6 +2008,8 @@ set search_path = pg_catalog, neokai
 as $$
 declare
   request neokai.approval_requests%rowtype;
+  packet neokai.context_packets%rowtype;
+  request_mission_id uuid;
   actor_type neokai.actor_kind;
   active_binding_id uuid;
 begin
@@ -1032,6 +2021,26 @@ begin
     raise exception 'approval request not found'
       using errcode = '23503';
   end if;
+  select * into packet
+  from neokai.context_packets
+  where id = new.context_packet_id;
+  select mission_id into request_mission_id
+  from neokai.context_packets
+  where id = request.context_packet_id;
+  if packet.id is null
+    or packet.mission_id <> request_mission_id
+    or new.context_packet_hash <> packet.canonical_hash then
+    raise exception 'approval decision context binding mismatch'
+      using errcode = '55000';
+  end if;
+  perform neokai.assert_context_packet_usable(
+    packet.id,
+    new.decided_by_actor_id,
+    packet.canonical_hash,
+    packet.git_commit_sha,
+    packet.source_revision_state_hash,
+    packet.approval_state_hash
+  );
 
   select kind into actor_type
   from neokai.actors
@@ -1140,6 +2149,74 @@ before insert on neokai.approval_decisions
 for each row
 execute function neokai.validate_approval_decision();
 
+alter table neokai.source_revisions
+add constraint source_revisions_approval_decision_fk
+foreign key (approval_decision_id)
+references neokai.approval_decisions(id);
+
+alter table neokai.mission_state_events
+add constraint mission_state_events_approval_decision_fk
+foreign key (approval_decision_id)
+references neokai.approval_decisions(id);
+
+alter table neokai.source_state_events
+add constraint source_state_events_approval_decision_fk
+foreign key (approval_decision_id)
+references neokai.approval_decisions(id);
+
+create or replace function neokai.authoritative_approval_state(
+  target_mission_id uuid
+)
+returns jsonb
+language sql
+stable
+strict
+set search_path = pg_catalog, neokai
+as $$
+  select jsonb_build_object(
+    'mission', neokai.mission_state_snapshot(target_mission_id),
+    'sources', neokai.authoritative_source_state(target_mission_id),
+    'approval_requests', coalesce(
+      (
+        select jsonb_agg(
+          jsonb_build_object(
+            'request_id', request.id,
+            'target_kind', request.target_kind,
+            'target_id', request.target_id,
+            'expected_target_version', request.expected_target_version,
+            'target_content_hash', request.target_content_hash,
+            'diff_hash', request.diff_hash,
+            'risk_tier', request.risk_tier,
+            'capability_key', request.capability_key,
+            'created_at', request.created_at,
+            'expires_at', request.expires_at,
+            'decision', case
+              when decision.id is null then null
+              else jsonb_build_object(
+                'decision_id', decision.id,
+                'outcome', decision.outcome,
+                'context_packet_id', decision.context_packet_id,
+                'context_packet_hash', decision.context_packet_hash,
+                'target_content_hash', decision.target_content_hash,
+                'evidence_hash', decision.evidence_hash,
+                'created_at', decision.created_at
+              )
+            end
+          )
+          order by request.id
+        )
+        from neokai.approval_requests as request
+        join neokai.context_packets as packet
+          on packet.id = request.context_packet_id
+        left join neokai.approval_decisions as decision
+          on decision.approval_request_id = request.id
+        where packet.mission_id = target_mission_id
+      ),
+      '[]'::jsonb
+    )
+  )
+$$;
+
 create table neokai.execution_authorizations (
   id uuid primary key default gen_random_uuid(),
   approval_request_id uuid not null references neokai.approval_requests(id),
@@ -1186,6 +2263,8 @@ as $$
 declare
   request neokai.approval_requests%rowtype;
   decision neokai.approval_decisions%rowtype;
+  packet neokai.context_packets%rowtype;
+  request_mission_id uuid;
 begin
   select * into request
   from neokai.approval_requests
@@ -1227,17 +2306,36 @@ begin
     raise exception 'execution authorization target binding mismatch'
       using errcode = '55000';
   end if;
-  if new.context_packet_id <> request.context_packet_id
-    or new.context_packet_hash <> request.context_packet_hash then
-    raise exception 'execution authorization context binding mismatch'
-      using errcode = '55000';
-  end if;
   perform neokai.lock_approval_target(request.target_kind, request.target_id);
   if neokai.current_target_version(request.target_kind, request.target_id)
     is distinct from request.expected_target_version
     or neokai.current_target_hash(request.target_kind, request.target_id)
     is distinct from request.target_content_hash then
     raise exception 'target drift invalidates execution authorization'
+      using errcode = '55000';
+  end if;
+  select * into packet
+  from neokai.context_packets
+  where id = new.context_packet_id;
+  select mission_id into request_mission_id
+  from neokai.context_packets
+  where id = request.context_packet_id;
+  if packet.id is null
+    or packet.mission_id <> request_mission_id
+    or new.context_packet_hash <> packet.canonical_hash then
+    raise exception 'execution authorization context binding mismatch'
+      using errcode = '55000';
+  end if;
+  perform neokai.assert_context_packet_usable(
+    packet.id,
+    request.authorized_actor_id,
+    packet.canonical_hash,
+    packet.git_commit_sha,
+    packet.source_revision_state_hash,
+    packet.approval_state_hash
+  );
+  if new.expires_at > packet.expires_at then
+    raise exception 'execution authorization cannot outlive context packet'
       using errcode = '55000';
   end if;
   if request.risk_tier = 'critical'
@@ -1313,14 +2411,6 @@ begin
     authorization_record.target_kind,
     authorization_record.target_id
   );
-  perform neokai.assert_context_packet_usable(
-    authorization_record.context_packet_id,
-    request.authorized_actor_id,
-    expected_context_packet_hash,
-    expected_git_commit_sha,
-    expected_source_revision_state_hash,
-    expected_approval_state_hash
-  );
   if neokai.current_target_version(
     authorization_record.target_kind,
     authorization_record.target_id
@@ -1332,6 +2422,14 @@ begin
     raise exception 'target drift invalidates execution authorization'
       using errcode = '55000';
   end if;
+  perform neokai.assert_context_packet_usable(
+    authorization_record.context_packet_id,
+    request.authorized_actor_id,
+    expected_context_packet_hash,
+    expected_git_commit_sha,
+    expected_source_revision_state_hash,
+    expected_approval_state_hash
+  );
 end
 $$;
 
@@ -1364,7 +2462,7 @@ begin
 end
 $$;
 
-create trigger run_receipts_authorization
+create trigger run_receipts_z_authorization
 before insert on neokai.run_receipts
 for each row
 execute function neokai.validate_authorized_run_start();
@@ -1392,7 +2490,7 @@ execute function neokai.reject_physical_delete();
 create trigger missions_version
 before update on neokai.missions
 for each row
-execute function neokai.advance_version();
+execute function neokai.advance_mission_version();
 
 create trigger missions_no_delete
 before delete on neokai.missions
@@ -1402,7 +2500,7 @@ execute function neokai.reject_physical_delete();
 create trigger sources_version
 before update on neokai.sources
 for each row
-execute function neokai.advance_version();
+execute function neokai.advance_source_version();
 
 create trigger sources_no_delete
 before delete on neokai.sources
@@ -1411,6 +2509,16 @@ execute function neokai.reject_physical_delete();
 
 create trigger source_revisions_append_only
 before update or delete on neokai.source_revisions
+for each row
+execute function neokai.reject_append_only_mutation();
+
+create trigger mission_state_events_append_only
+before update or delete on neokai.mission_state_events
+for each row
+execute function neokai.reject_append_only_mutation();
+
+create trigger source_state_events_append_only
+before update or delete on neokai.source_state_events
 for each row
 execute function neokai.reject_append_only_mutation();
 
@@ -1444,6 +2552,8 @@ alter table neokai.actor_bindings enable row level security;
 alter table neokai.missions enable row level security;
 alter table neokai.sources enable row level security;
 alter table neokai.source_revisions enable row level security;
+alter table neokai.mission_state_events enable row level security;
+alter table neokai.source_state_events enable row level security;
 alter table neokai.context_packets enable row level security;
 alter table neokai.run_receipts enable row level security;
 alter table neokai.approval_requests enable row level security;

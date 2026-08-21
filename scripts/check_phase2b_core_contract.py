@@ -31,6 +31,8 @@ EXPECTED_TABLES = {
     "missions",
     "sources",
     "source_revisions",
+    "mission_state_events",
+    "source_state_events",
     "context_packets",
     "run_receipts",
     "approval_requests",
@@ -39,6 +41,8 @@ EXPECTED_TABLES = {
 }
 APPEND_ONLY_TABLES = {
     "source_revisions",
+    "mission_state_events",
+    "source_state_events",
     "context_packets",
     "run_receipts",
     "approval_requests",
@@ -114,11 +118,77 @@ def main() -> int:
         )
         if trigger_pattern.search(lowered) is None:
             raise AssertionError(f"append-only trigger missing for {table}")
+    table_contracts = {
+        "missions": (
+            "created_by_actor_id uuid not null references neokai.actors(id)",
+            "bootstrap_evidence_hash text",
+        ),
+        "sources": (
+            "created_by_actor_id uuid not null references neokai.actors(id)",
+            "bootstrap_evidence_hash text",
+        ),
+        "source_revisions": (
+            "created_by_actor_id uuid not null references neokai.actors(id)",
+            "proposal_hash text not null",
+            "approval_decision_id uuid",
+            "bootstrap_evidence_hash text",
+        ),
+        "mission_state_events": ("approval_decision_id uuid",),
+        "source_state_events": ("approval_decision_id uuid",),
+        "context_packets": (
+            "approved_source_revision_ids uuid[] not null",
+            "candidate_source_revision_ids uuid[] not null",
+        ),
+        "run_receipts": (
+            "actions jsonb not null",
+            "artifacts jsonb not null",
+            "verification jsonb not null",
+            "external_changes jsonb not null",
+            "failures jsonb not null",
+            "next_state jsonb not null",
+            "authority_context jsonb not null",
+        ),
+        "approval_decisions": (
+            "context_packet_id uuid not null references neokai.context_packets(id)",
+            "context_packet_hash text not null",
+        ),
+    }
+    for table, required_contracts in table_contracts.items():
+        match = re.search(
+            rf"\bcreate\s+table\s+neokai\.{table}\s*\((.*?)\n\);",
+            lowered,
+            re.DOTALL,
+        )
+        if match is None:
+            raise AssertionError(f"cannot inspect table contract: {table}")
+        for required_contract in required_contracts:
+            if required_contract not in match.group(1):
+                raise AssertionError(
+                    f"{table} contract missing: {required_contract}"
+                )
+    for required_contract in (
+        "authoritative_source_state_hash",
+        "authoritative_approval_state_hash",
+        "mission_state_events",
+        "source_state_events",
+        "source revision must succeed the current source head",
+        "context packet authoritative source state is stale",
+        "context packet authoritative approval state is stale",
+        "approval request packet and target missions differ",
+        "approved bootstrap state requires bound human evidence",
+        "source_revision_proposal_hash",
+        "state_event_proposal_hash",
+        "run_receipts_z_authorization",
+    ):
+        if required_contract not in lowered:
+            raise AssertionError(
+                f"Phase 2B.1 closure contract missing: {required_contract}"
+            )
 
     print(
         "Phase 2B-Core contract PASS: "
         f"legacy_migrations={EXPECTED_MIGRATION_COUNT} "
-        "active_migrations=1 seeds=0 tables=10"
+        "active_migrations=1 seeds=0 tables=12"
     )
     return 0
 
