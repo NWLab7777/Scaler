@@ -12,7 +12,13 @@ MIGRATION = ROOT / "supabase/migrations/20260726034858_ac07_ledger_manifest_hash
 SEED = ROOT / "supabase/seed_ac07_ledger_manifest_hashing.sql"
 ACCEPTANCE = ROOT / "tests/ac07_ledger_manifest_hashing_acceptance.sql"
 RUNNER = ROOT / "scripts/test_ac07_ledger_manifest_hashing.sh"
-EXPECTED_SCOPE_HASH = "6e1327310089339db7d127a57a5bb4690636de1a0974b5d5b6f89e019b6ea18f"
+SCOPE_MANIFEST = ROOT / "tests/ac07_relation_scope_manifest.txt"
+VALID_SCOPES = {
+    "authoritative",
+    "projection",
+    "runtime_metadata",
+    "acceptance_fixture",
+}
 
 PROJECTION_TABLES = {
     "ac05_grounded_projection_atoms",
@@ -38,6 +44,55 @@ EXPLICIT_FIXTURE_TABLES = {
     "ac06_rollback_case_3_runs",
     "ac06_rollback_case_4_runs",
 }
+CORE_AUTHORITATIVE = {
+    "actors",
+    "actor_auth_bindings",
+    "governance_transitions",
+    "approval_votes",
+    "sources",
+    "source_revisions",
+    "claims",
+    "claim_revisions",
+    "relationship_assertions",
+    "graph_versions",
+    "export_relation_registry",
+    "export_column_exclusions",
+    "production_restore_unknown_slot_decisions",
+    "production_restore_requests",
+    "production_restore_request_approvals",
+    "production_restore_executions",
+    "production_restore_cutover_authorizations",
+    "production_restore_cutover_executions",
+    "retention_policy_versions",
+    "storage_backup_runs",
+    "recovery_drill_runs",
+    "dreaming_policy_versions",
+    "dreaming_target_boundaries",
+    "dreaming_metric_windows",
+    "dreaming_stage_transitions",
+    "evidence_records",
+    "evidence_environment_attestations",
+    "ledger_witness_anchors",
+    "notion_ingestion_access_decisions",
+    "runtime_query_executions",
+    "runtime_query_grant_requests",
+    "runtime_query_grant_confirmations",
+    "runtime_query_grant_vote_links",
+    "runtime_query_grant_finalizations",
+    "runtime_proposal_grant_requests",
+    "runtime_proposal_grant_confirmations",
+    "runtime_proposal_grant_finalizations",
+    "runtime_knowledge_proposal_intents",
+    "runtime_knowledge_proposals",
+    "external_capture_authorizations",
+    "runtime_external_capture_events",
+    "runtime_knowledge_proposal_consents",
+    "u02_policy_candidates",
+    "u02_policy_approval_requests",
+    "u02_policy_approval_confirmations",
+    "u02_policy_approval_vote_links",
+    "u02_policy_approval_finalizations",
+}
 
 
 def require(text: str, token: str, source: pathlib.Path) -> None:
@@ -59,6 +114,42 @@ def declared_relations() -> tuple[set[str], set[str]]:
             )
         )
     return tables, views
+
+
+def expected_scope_manifest() -> dict[str, str]:
+    entries: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for line_number, raw_line in enumerate(
+        SCOPE_MANIFEST.read_text(encoding="utf-8").splitlines(), start=1
+    ):
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        try:
+            name, scope = line.split("|", 1)
+        except ValueError as error:
+            raise AssertionError(
+                f"{SCOPE_MANIFEST.relative_to(ROOT)}:{line_number} must use name|scope"
+            ) from error
+        if not re.fullmatch(r"[a-z][a-z0-9_]*", name):
+            raise AssertionError(
+                f"{SCOPE_MANIFEST.relative_to(ROOT)}:{line_number} has invalid relation {name!r}"
+            )
+        if scope not in VALID_SCOPES:
+            raise AssertionError(
+                f"{SCOPE_MANIFEST.relative_to(ROOT)}:{line_number} has invalid scope {scope!r}"
+            )
+        if name in seen:
+            raise AssertionError(
+                f"{SCOPE_MANIFEST.relative_to(ROOT)}:{line_number} duplicates {name}"
+            )
+        seen.add(name)
+        entries.append((name, scope))
+    if entries != sorted(entries):
+        raise AssertionError(
+            f"{SCOPE_MANIFEST.relative_to(ROOT)} must be sorted by relation name"
+        )
+    return dict(entries)
 
 
 def authoritative_tables_without_primary_keys() -> list[str]:
@@ -95,14 +186,24 @@ def main() -> int:
 
     tables, views = declared_relations()
     relations = tables | views
-    scoped = tuple(sorted((name, scope_for(name, views)) for name in relations))
+    actual_scope = {name: scope_for(name, views) for name in relations}
+    expected_scope = expected_scope_manifest()
+    added = sorted(actual_scope.keys() - expected_scope.keys())
+    removed = sorted(expected_scope.keys() - actual_scope.keys())
+    changed = sorted(
+        (name, expected_scope[name], actual_scope[name])
+        for name in actual_scope.keys() & expected_scope.keys()
+        if actual_scope[name] != expected_scope[name]
+    )
+    if added or removed or changed:
+        raise AssertionError(
+            "relation scope manifest changed: "
+            f"added={added} removed={removed} changed={changed}"
+        )
+    scoped = tuple(sorted(actual_scope.items()))
     scope_hash = hashlib.sha256(
         "\n".join(f"{name}|{scope}" for name, scope in scoped).encode("utf-8")
     ).hexdigest()
-    if scope_hash != EXPECTED_SCOPE_HASH:
-        raise AssertionError(
-            f"authoritative relation scope changed: expected={EXPECTED_SCOPE_HASH} actual={scope_hash}"
-        )
 
     for name in PROJECTION_TABLES | RUNTIME_TABLES | EXPLICIT_FIXTURE_TABLES:
         if name not in relations:
@@ -114,44 +215,8 @@ def main() -> int:
             f"authoritative tables lack deterministic primary keys: {missing_primary_keys}"
         )
 
-    core_authoritative = {
-        "actors",
-        "actor_auth_bindings",
-        "governance_transitions",
-        "approval_votes",
-        "sources",
-        "source_revisions",
-        "claims",
-        "claim_revisions",
-        "relationship_assertions",
-        "graph_versions",
-        "export_relation_registry",
-        "export_column_exclusions",
-        "production_restore_unknown_slot_decisions",
-        "production_restore_requests",
-        "production_restore_request_approvals",
-        "production_restore_executions",
-        "production_restore_cutover_authorizations",
-        "production_restore_cutover_executions",
-        "retention_policy_versions",
-        "storage_backup_runs",
-        "recovery_drill_runs",
-        "dreaming_policy_versions",
-        "dreaming_target_boundaries",
-        "dreaming_metric_windows",
-        "dreaming_stage_transitions",
-        "evidence_records",
-        "evidence_environment_attestations",
-        "ledger_witness_anchors",
-        "notion_ingestion_access_decisions",
-        "runtime_query_executions",
-        "runtime_query_grant_requests",
-        "runtime_query_grant_confirmations",
-        "runtime_query_grant_vote_links",
-        "runtime_query_grant_finalizations",
-    }
     incorrectly_scoped = sorted(
-        name for name in core_authoritative if scope_for(name, views) != "authoritative"
+        name for name in CORE_AUTHORITATIVE if actual_scope.get(name) != "authoritative"
     )
     if incorrectly_scoped:
         raise AssertionError(f"core ledger relations are not authoritative: {incorrectly_scoped}")
