@@ -158,7 +158,8 @@ def validate_active_path(active_root: pathlib.Path) -> None:
             f"Phase 2A active migration path must be empty; found={len(active_migrations)}"
         )
 
-    config = tomllib.loads(config_path.read_text(encoding="utf-8"))
+    config_text = config_path.read_text(encoding="utf-8")
+    config = tomllib.loads(config_text)
     project_id = config.get("project_id")
     if not isinstance(project_id, str) or not project_id:
         raise AssertionError("NeoKAI local project_id is missing")
@@ -172,6 +173,13 @@ def validate_active_path(active_root: pathlib.Path) -> None:
         raise AssertionError("NeoKAI seed must remain disabled in Phase 2A")
     if seed_config.get("sql_paths"):
         raise AssertionError("NeoKAI active config must not reference seed SQL")
+    migration_config = config.get("db", {}).get("migrations", {})
+    if migration_config.get("schema_paths"):
+        raise AssertionError(
+            "NeoKAI active config must not reference external migration schemas"
+        )
+    if LEGACY_MIGRATION_ROOT in config_text:
+        raise AssertionError("NeoKAI active config referenced legacy migrations")
     if config.get("functions"):
         raise AssertionError("NeoKAI Edge Functions are not authorized in Phase 2A")
 
@@ -202,19 +210,30 @@ def validate_active_path(active_root: pathlib.Path) -> None:
         )
 
 
-def validate_orchestrator_contract() -> None:
-    contract = json.loads(ORCHESTRATOR_PATHS.read_text(encoding="utf-8"))
-    if contract.get("legacy", {}).get("migration_root") != LEGACY_MIGRATION_ROOT:
-        raise AssertionError("orchestrator legacy migration root changed")
+def validate_orchestrator_contract(contract_path: pathlib.Path) -> None:
+    contract = json.loads(contract_path.read_text(encoding="utf-8"))
+    if contract.get("schema_version") != 1 or contract.get("phase") != "2A":
+        raise AssertionError("orchestrator schema version or phase changed")
+    legacy = contract.get("legacy", {})
+    expected_legacy = {
+        "supabase_workdir": "supabase",
+        "migration_root": LEGACY_MIGRATION_ROOT,
+        "ownership": "vernier_legacy_replay_only",
+        "mutable": False,
+    }
+    if legacy != expected_legacy:
+        raise AssertionError("orchestrator legacy ownership contract changed")
     active = contract.get("active", {})
-    if active.get("migration_root") != ACTIVE_MIGRATION_ROOT:
-        raise AssertionError("orchestrator active migration root changed")
-    if active.get("authorized_migration_count") != 0:
-        raise AssertionError("Phase 2B migrations are not authorized")
-    if active.get("remote_project_link_authorized") is not False:
-        raise AssertionError("remote project linking is not authorized")
-    if active.get("deployment_authorized") is not False:
-        raise AssertionError("deployment is not authorized")
+    expected_active = {
+        "supabase_workdir": "neokai/supabase",
+        "migration_root": ACTIVE_MIGRATION_ROOT,
+        "ownership": "neokai_dev_scaler",
+        "authorized_migration_count": 0,
+        "remote_project_link_authorized": False,
+        "deployment_authorized": False,
+    }
+    if active != expected_active:
+        raise AssertionError("orchestrator active ownership contract changed")
 
 
 def main() -> int:
@@ -237,6 +256,11 @@ def main() -> int:
         action="store_true",
         help="used only by isolated negative tests",
     )
+    parser.add_argument(
+        "--orchestrator-contract",
+        type=pathlib.Path,
+        default=ORCHESTRATOR_PATHS,
+    )
     args = parser.parse_args()
 
     manifest = validate_manifest_and_worktree(
@@ -245,7 +269,7 @@ def main() -> int:
     )
     validate_active_path(args.active_root)
     if not args.skip_orchestrator_contract:
-        validate_orchestrator_contract()
+        validate_orchestrator_contract(args.orchestrator_contract)
     print(
         "Phase 2A legacy isolation PASS: "
         f"legacy_migrations={manifest['migration_count']} "

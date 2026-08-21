@@ -1,11 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
+case "${-}" in
+  *x*) set +x ;;
+esac
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 pinned_commit="5a4a630043213b114be50d4153038799edaa9529"
 manifest="${repo_root}/docs/dev-scaler/phase-2a/LEGACY_MIGRATION_LINEAGE.json"
 
-for variable_name in DATABASE_URL SUPABASE_DB_URL PGHOST PGSERVICE PGSERVICEFILE; do
+for variable_name in \
+  DATABASE_URL \
+  SUPABASE_DB_URL \
+  PGHOST \
+  PGHOSTADDR \
+  PGSERVICE \
+  PGSERVICEFILE; do
   if [[ -n "${!variable_name:-}" ]]; then
     echo "Legacy replay REFUSED: external database routing environment is set." >&2
     exit 1
@@ -30,7 +39,10 @@ for command_name in initdb pg_ctl createdb psql; do
   fi
 done
 
-temp_root="$(mktemp -d)"
+if ! temp_root="$(mktemp -d)"; then
+  echo "Legacy replay NOT_VERIFIED: disposable directory creation failed." >&2
+  exit 2
+fi
 pgdata="${temp_root}/data"
 socket_dir="${temp_root}/socket"
 server_log="${temp_root}/postgres.log"
@@ -38,14 +50,50 @@ sql_log="${temp_root}/sql.log"
 server_started=0
 
 cleanup() {
+  local cleanup_failed=0
   if [[ "${server_started}" -eq 1 ]]; then
-    "${pg_bindir}/pg_ctl" -D "${pgdata}" -m immediate stop >/dev/null 2>&1 || true
+    if ! "${pg_bindir}/pg_ctl" \
+      -D "${pgdata}" \
+      -m immediate \
+      stop >/dev/null 2>&1; then
+      cleanup_failed=1
+    fi
   fi
-  rm -rf -- "${temp_root}"
+  if ! rm -rf -- "${temp_root}"; then
+    cleanup_failed=1
+  fi
+  return "${cleanup_failed}"
 }
-trap cleanup EXIT INT TERM
 
-mkdir -p "${socket_dir}"
+on_exit() {
+  local status=$?
+  trap - EXIT INT TERM
+  if ! cleanup; then
+    echo "Legacy replay FAIL: disposable PostgreSQL cleanup failed." >&2
+    if [[ "${status}" -eq 0 ]]; then
+      status=1
+    fi
+  fi
+  exit "${status}"
+}
+
+on_signal() {
+  local status="$1"
+  trap - EXIT INT TERM
+  if ! cleanup; then
+    echo "Legacy replay FAIL: cleanup after signal failed." >&2
+  fi
+  exit "${status}"
+}
+
+trap on_exit EXIT
+trap 'on_signal 130' INT
+trap 'on_signal 143' TERM
+
+if ! mkdir -p "${socket_dir}"; then
+  echo "Legacy replay NOT_VERIFIED: disposable socket directory failed." >&2
+  exit 2
+fi
 if ! "${pg_bindir}/initdb" \
   -D "${pgdata}" \
   --no-sync \

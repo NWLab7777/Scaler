@@ -79,8 +79,70 @@ if python3 "${checker}" \
   exit 1
 fi
 
-if DATABASE_URL="postgresql://example.invalid/test" "${replay}" >/dev/null 2>&1; then
-  echo "Expected remote database routing to be refused." >&2
+cp -a "${repo_root}/neokai/supabase" "${temp_root}/active-schema-path"
+cat >>"${temp_root}/active-schema-path/config.toml" <<'TOML'
+
+[db.migrations]
+schema_paths = ["../../supabase/migrations/*.sql"]
+TOML
+if python3 "${checker}" \
+  --active-root "${temp_root}/active-schema-path" \
+  --skip-orchestrator-contract \
+  >/dev/null 2>&1; then
+  echo "Expected legacy schema path reference to fail." >&2
+  exit 1
+fi
+
+cp "${repo_root}/neokai/orchestrator-paths.json" "${temp_root}/orchestrator.json"
+python3 - "${temp_root}/orchestrator.json" <<'PY'
+import json
+import pathlib
+import sys
+
+path = pathlib.Path(sys.argv[1])
+contract = json.loads(path.read_text(encoding="utf-8"))
+contract["legacy"]["mutable"] = True
+path.write_text(json.dumps(contract), encoding="utf-8")
+PY
+if python3 "${checker}" \
+  --orchestrator-contract "${temp_root}/orchestrator.json" \
+  >/dev/null 2>&1; then
+  echo "Expected mutable legacy ownership to fail." >&2
+  exit 1
+fi
+
+set +e
+refusal_output="$(
+  DATABASE_URL="postgresql://example.invalid/test" "${replay}" 2>&1
+)"
+refusal_status=$?
+set -e
+if [[ "${refusal_status}" -ne 1 ]] \
+  || [[ "${refusal_output}" != *"Legacy replay REFUSED"* ]]; then
+  echo "Expected external database routing to be refused explicitly." >&2
+  exit 1
+fi
+
+set +e
+hostaddr_output="$(PGHOSTADDR="127.0.0.1" "${replay}" 2>&1)"
+hostaddr_status=$?
+set -e
+if [[ "${hostaddr_status}" -ne 1 ]] \
+  || [[ "${hostaddr_output}" != *"Legacy replay REFUSED"* ]]; then
+  echo "Expected PGHOSTADDR routing to be refused explicitly." >&2
+  exit 1
+fi
+
+set +e
+trace_output="$(
+  DATABASE_URL="postgresql://user:phase2a-sentinel@example.invalid/test" \
+    bash -x "${replay}" 2>&1
+)"
+trace_status=$?
+set -e
+if [[ "${trace_status}" -ne 1 ]] \
+  || [[ "${trace_output}" == *"phase2a-sentinel"* ]]; then
+  echo "Expected traced refusal to redact connection values." >&2
   exit 1
 fi
 
