@@ -1,7 +1,8 @@
 # NeoKAI active Supabase workdir
 
-이 디렉터리는 NeoKAI Dev Scaler 전용 active Supabase workdir입니다.
+이 디렉터리는 NeoKAI Dev Scaler 전용 active Supabase config 디렉터리입니다.
 
+- Supabase CLI workdir: `neokai/`
 - active migration 경로: `neokai/supabase/migrations/`
 - 현재 허용된 SQL migration 수: `0`
 - seed: 비활성

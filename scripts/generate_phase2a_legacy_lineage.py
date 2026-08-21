@@ -19,20 +19,19 @@ MANIFEST_PATH = (
     ROOT / "docs/dev-scaler/phase-2a/LEGACY_MIGRATION_LINEAGE.json"
 )
 
-SPECIALIZE_MARKERS = (
-    "ac01_",
-    "ac02_approval_lifecycle",
-    "ac02_governance_transitions",
-    "ac02_approval_matrix",
-    "ac02_mcp_access_matrix",
-    "authenticated_approval_identities",
-    "approval_identity",
-)
-LEGACY_ONLY_MARKERS = (
-    "dreaming",
-    "notion",
-    "u02_",
-)
+SPECIALIZE_PATHS = {
+    "supabase/migrations/20260726033822_ac01_knowledge_ledger.sql",
+    "supabase/migrations/20260726033823_ac02_approval_lifecycle.sql",
+    "supabase/migrations/20260726033825_ac02_mcp_access_matrix.sql",
+    "supabase/migrations/20260726064453_authenticated_approval_identities.sql",
+}
+LEGACY_ONLY_PATHS = {
+    "supabase/migrations/20260726033826_ac02_notion_authorization_matrix.sql",
+    "supabase/migrations/20260726035244_dreaming_runtime_policy.sql",
+    "supabase/migrations/20260726102931_runtime_api_and_notion_ingestion.sql",
+    "supabase/migrations/20260728031122_bind_u02_policy_approval_payloads.sql",
+    "supabase/migrations/20260728034020_u02_authenticated_policy_approval.sql",
+}
 
 
 def git_bytes(*args: str) -> bytes:
@@ -45,10 +44,9 @@ def git_bytes(*args: str) -> bytes:
 
 
 def reuse_disposition(path: str) -> str:
-    name = pathlib.PurePosixPath(path).name.lower()
-    if any(marker in name for marker in LEGACY_ONLY_MARKERS):
+    if path in LEGACY_ONLY_PATHS:
         return "legacy_only"
-    if any(marker in name for marker in SPECIALIZE_MARKERS):
+    if path in SPECIALIZE_PATHS:
         return "specialize"
     return "deferred"
 

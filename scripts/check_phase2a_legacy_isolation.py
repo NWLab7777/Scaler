@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import functools
 import hashlib
 import json
 import pathlib
@@ -14,8 +15,10 @@ from generate_phase2a_legacy_lineage import (
     EXPECTED_MIGRATION_COUNT,
     LEGACY_MIGRATION_ROOT,
     MANIFEST_PATH,
+    PINNED_COMMIT,
     ROOT,
     build_manifest,
+    git_bytes,
     render_manifest,
 )
 
@@ -29,7 +32,11 @@ UUID_LITERAL = re.compile(
     re.IGNORECASE,
 )
 ABSOLUTE_URL = re.compile(r"https?://[^\s\"'<>]+", re.IGNORECASE)
-LOWERCASE_REF = re.compile(r"(?<![a-z0-9])[a-z0-9]{20}(?![a-z0-9])")
+PROJECT_REF = re.compile(
+    r"(?:project_ref|supabase_project_ref)[^\n]{0,160}?"
+    r"[\"'= ]([a-z0-9]{20})(?![a-z0-9])",
+    re.IGNORECASE,
+)
 
 
 def sha256_file(path: pathlib.Path) -> str:
@@ -98,41 +105,96 @@ def validate_manifest_and_worktree(
     return expected
 
 
+@functools.lru_cache(maxsize=1)
+def pinned_legacy_paths() -> tuple[str, ...]:
+    paths = git_bytes(
+        "ls-tree",
+        "-r",
+        "--name-only",
+        PINNED_COMMIT,
+        "--",
+        "supabase",
+        "apps/scaler-auth-onboarding",
+        "ops/mac-studio",
+    ).decode().splitlines()
+    selected: list[str] = []
+    for path in paths:
+        pure_path = pathlib.PurePosixPath(path)
+        if path == "supabase/config.toml":
+            selected.append(path)
+        elif path.startswith("supabase/migrations/"):
+            selected.append(path)
+        elif path.startswith("supabase/functions/"):
+            selected.append(path)
+        elif (
+            pure_path.parent == pathlib.PurePosixPath("supabase")
+            and pure_path.name.startswith("seed")
+            and pure_path.suffix == ".sql"
+        ):
+            selected.append(path)
+        elif path.startswith("apps/scaler-auth-onboarding/"):
+            selected.append(path)
+        elif path.startswith("ops/mac-studio/"):
+            selected.append(path)
+    return tuple(sorted(selected))
+
+
+@functools.lru_cache(maxsize=1)
+def pinned_legacy_config() -> dict:
+    return tomllib.loads(
+        git_bytes("show", f"{PINNED_COMMIT}:supabase/config.toml").decode()
+    )
+
+
+@functools.lru_cache(maxsize=1)
 def legacy_forbidden_tokens() -> dict[str, str]:
     tokens: dict[str, str] = {}
-    legacy_config_path = ROOT / "supabase/config.toml"
-    legacy_config = tomllib.loads(legacy_config_path.read_text(encoding="utf-8"))
+    legacy_config = pinned_legacy_config()
     legacy_project_id = legacy_config.get("project_id")
     if isinstance(legacy_project_id, str) and legacy_project_id:
         tokens[legacy_project_id.lower()] = "project identifier"
 
-    legacy_files = list((ROOT / "supabase/migrations").glob("*.sql"))
-    legacy_files.extend((ROOT / "supabase").glob("seed*.sql"))
-    for optional_root in (
-        ROOT / "supabase/functions",
-        ROOT / "apps/scaler-auth-onboarding",
-        ROOT / "ops/mac-studio",
-    ):
-        if optional_root.exists():
-            legacy_files.extend(path for path in optional_root.rglob("*") if path.is_file())
-
-    for path in legacy_files:
+    for path in pinned_legacy_paths():
         try:
-            text = path.read_text(encoding="utf-8")
+            text = git_bytes("show", f"{PINNED_COMMIT}:{path}").decode()
         except UnicodeDecodeError:
             continue
         for value in UUID_LITERAL.findall(text):
             tokens[value.lower()] = "fixed UUID"
-        for value in LOWERCASE_REF.findall(text.lower()):
-            tokens[value] = "legacy reference"
+        for value in PROJECT_REF.findall(text):
+            tokens[value.lower()] = "legacy project reference"
         for value in ABSOLUTE_URL.findall(text):
             lowered = value.lower().rstrip("),.;")
             if "supabase." in lowered or "vercel.app" in lowered:
                 tokens[lowered] = "legacy endpoint"
 
-    for seed in (ROOT / "supabase").glob("seed*.sql"):
-        tokens[seed.name.lower()] = "legacy seed"
+    for path in pinned_legacy_paths():
+        pure_path = pathlib.PurePosixPath(path)
+        if (
+            pure_path.parent == pathlib.PurePosixPath("supabase")
+            and pure_path.name.startswith("seed")
+            and pure_path.suffix == ".sql"
+        ):
+            tokens[pure_path.name.lower()] = "legacy seed"
     return tokens
+
+
+@functools.lru_cache(maxsize=1)
+def legacy_seed_fingerprints() -> set[str]:
+    fingerprints: set[str] = set()
+    for path in pinned_legacy_paths():
+        pure_path = pathlib.PurePosixPath(path)
+        if (
+            pure_path.parent == pathlib.PurePosixPath("supabase")
+            and pure_path.name.startswith("seed")
+            and pure_path.suffix == ".sql"
+        ):
+            fingerprints.add(
+                hashlib.sha256(
+                    git_bytes("show", f"{PINNED_COMMIT}:{path}")
+                ).hexdigest()
+            )
+    return fingerprints
 
 
 def validate_active_path(active_root: pathlib.Path) -> None:
@@ -163,9 +225,7 @@ def validate_active_path(active_root: pathlib.Path) -> None:
     project_id = config.get("project_id")
     if not isinstance(project_id, str) or not project_id:
         raise AssertionError("NeoKAI local project_id is missing")
-    legacy_project_id = tomllib.loads(
-        (ROOT / "supabase/config.toml").read_text(encoding="utf-8")
-    ).get("project_id")
+    legacy_project_id = pinned_legacy_config().get("project_id")
     if project_id == legacy_project_id:
         raise AssertionError("NeoKAI active config reused the legacy project identifier")
     seed_config = config.get("db", {}).get("seed", {})
@@ -184,6 +244,7 @@ def validate_active_path(active_root: pathlib.Path) -> None:
         raise AssertionError("NeoKAI Edge Functions are not authorized in Phase 2A")
 
     forbidden = legacy_forbidden_tokens()
+    forbidden_seed_fingerprints = legacy_seed_fingerprints()
     violations: list[str] = []
     for path in active_root.rglob("*"):
         if not path.is_file():
@@ -200,6 +261,10 @@ def validate_active_path(active_root: pathlib.Path) -> None:
             violations.append(f"{path.relative_to(active_root)}: hard-coded UUID")
         if path.name.lower().startswith("seed") and path.suffix.lower() == ".sql":
             violations.append(f"{path.relative_to(active_root)}: seed SQL")
+        if sha256_file(path) in forbidden_seed_fingerprints:
+            violations.append(
+                f"{path.relative_to(active_root)}: legacy seed content"
+            )
         for token, kind in forbidden.items():
             if token and token in lowered:
                 violations.append(f"{path.relative_to(active_root)}: {kind}")
@@ -221,7 +286,7 @@ def validate_orchestrator_contract(contract_path: pathlib.Path) -> None:
         raise AssertionError("orchestrator schema version or phase changed")
     legacy = contract.get("legacy", {})
     expected_legacy = {
-        "supabase_workdir": "supabase",
+        "supabase_workdir": ".",
         "migration_root": LEGACY_MIGRATION_ROOT,
         "ownership": "vernier_legacy_replay_only",
         "mutable": False,
@@ -246,7 +311,7 @@ def validate_orchestrator_contract(contract_path: pathlib.Path) -> None:
                 f"orchestrator active authorization flag is invalid: {key}"
             )
     expected_active = {
-        "supabase_workdir": "neokai/supabase",
+        "supabase_workdir": "neokai",
         "migration_root": ACTIVE_MIGRATION_ROOT,
         "ownership": "neokai_dev_scaler",
         "authorized_migration_count": 0,
@@ -255,6 +320,16 @@ def validate_orchestrator_contract(contract_path: pathlib.Path) -> None:
     }
     if active != expected_active:
         raise AssertionError("orchestrator active ownership contract changed")
+    for lane in (legacy, active):
+        derived_migration_root = str(
+            pathlib.PurePosixPath(lane["supabase_workdir"])
+            / "supabase"
+            / "migrations"
+        )
+        if derived_migration_root != lane["migration_root"]:
+            raise AssertionError(
+                "orchestrator Supabase workdir does not own its migration root"
+            )
 
 
 def main() -> int:

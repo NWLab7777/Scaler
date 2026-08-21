@@ -20,17 +20,40 @@ for variable_name in \
     exit 1
   fi
 done
+unset DATABASE_URL SUPABASE_DB_URL PGHOST PGHOSTADDR PGSERVICE PGSERVICEFILE
 
-python3 "${repo_root}/scripts/check_phase2a_legacy_isolation.py" >/dev/null
+for required_command in python3 git pg_config id mktemp mkdir rm; do
+  if ! command -v "${required_command}" >/dev/null 2>&1; then
+    echo "Legacy replay NOT_VERIFIED: required local tooling is unavailable." >&2
+    exit 2
+  fi
+done
 
 if [[ "${EUID}" -eq 0 ]]; then
   echo "Legacy replay NOT_VERIFIED: initdb must run as an unprivileged user." >&2
   exit 2
 fi
+if ! local_user="$(id -un 2>/dev/null)"; then
+  echo "Legacy replay NOT_VERIFIED: local PostgreSQL user discovery failed." >&2
+  exit 2
+fi
 
-pg_bindir=""
-if command -v pg_config >/dev/null 2>&1; then
-  pg_bindir="$(pg_config --bindir)"
+if ! git -C "${repo_root}" cat-file -e "${pinned_commit}^{commit}" 2>/dev/null \
+  || ! git -C "${repo_root}" \
+    cat-file -e "${pinned_commit}:tests/acceptance_roles.sql" 2>/dev/null; then
+  echo "Legacy replay NOT_VERIFIED: pinned Git objects are unavailable." >&2
+  exit 2
+fi
+
+if ! python3 \
+  "${repo_root}/scripts/check_phase2a_legacy_isolation.py" >/dev/null; then
+  echo "Legacy replay FAIL: Phase 2A isolation contract is invalid." >&2
+  exit 1
+fi
+
+if ! pg_bindir="$(pg_config --bindir 2>/dev/null)"; then
+  echo "Legacy replay NOT_VERIFIED: PostgreSQL tool discovery failed." >&2
+  exit 2
 fi
 for command_name in initdb pg_ctl createdb psql; do
   if [[ -z "${pg_bindir}" || ! -x "${pg_bindir}/${command_name}" ]]; then
@@ -39,19 +62,16 @@ for command_name in initdb pg_ctl createdb psql; do
   fi
 done
 
-if ! temp_root="$(mktemp -d)"; then
-  echo "Legacy replay NOT_VERIFIED: disposable directory creation failed." >&2
-  exit 2
-fi
-pgdata="${temp_root}/data"
-socket_dir="${temp_root}/socket"
-server_log="${temp_root}/postgres.log"
-sql_log="${temp_root}/sql.log"
+temp_root=""
+pgdata=""
+socket_dir=""
+server_log=""
+sql_log=""
 server_started=0
 
 cleanup() {
   local cleanup_failed=0
-  if [[ "${server_started}" -eq 1 ]]; then
+  if [[ "${server_started}" -eq 1 && -n "${pgdata}" ]]; then
     if ! "${pg_bindir}/pg_ctl" \
       -D "${pgdata}" \
       -m immediate \
@@ -59,8 +79,10 @@ cleanup() {
       cleanup_failed=1
     fi
   fi
-  if ! rm -rf -- "${temp_root}"; then
-    cleanup_failed=1
+  if [[ -n "${temp_root}" && -d "${temp_root}" ]]; then
+    if ! rm -rf -- "${temp_root}"; then
+      cleanup_failed=1
+    fi
   fi
   return "${cleanup_failed}"
 }
@@ -90,6 +112,15 @@ trap on_exit EXIT
 trap 'on_signal 130' INT
 trap 'on_signal 143' TERM
 
+if ! temp_root="$(mktemp -d /tmp/phase2a-replay.XXXXXXXXXX)"; then
+  echo "Legacy replay NOT_VERIFIED: disposable directory creation failed." >&2
+  exit 2
+fi
+pgdata="${temp_root}/data"
+socket_dir="${temp_root}/socket"
+server_log="${temp_root}/postgres.log"
+sql_log="${temp_root}/sql.log"
+
 if ! mkdir -p "${socket_dir}"; then
   echo "Legacy replay NOT_VERIFIED: disposable socket directory failed." >&2
   exit 2
@@ -114,19 +145,47 @@ if ! "${pg_bindir}/pg_ctl" \
   exit 2
 fi
 
-pg_args=(-h "${socket_dir}" -p 5432 -U "$(id -un)")
-"${pg_bindir}/createdb" "${pg_args[@]}" scaler_acceptance >"${sql_log}" 2>&1
+pg_args=(-h "${socket_dir}" -p 5432 -U "${local_user}")
+if ! "${pg_bindir}/createdb" \
+  "${pg_args[@]}" \
+  scaler_acceptance >"${sql_log}" 2>&1; then
+  echo "Legacy replay NOT_VERIFIED: disposable database creation failed." >&2
+  exit 2
+fi
 
-git -C "${repo_root}" show \
+if ! available_extension_count="$(
+  "${pg_bindir}/psql" \
+    -X \
+    "${pg_args[@]}" \
+    -d scaler_acceptance \
+    -Atqc \
+    "select count(*) from pg_catalog.pg_available_extensions where name in ('pgcrypto', 'btree_gist')" \
+    2>>"${sql_log}"
+)"; then
+  echo "Legacy replay NOT_VERIFIED: extension discovery failed." >&2
+  exit 2
+fi
+if [[ "${available_extension_count}" != "2" ]]; then
+  echo "Legacy replay NOT_VERIFIED: required local extensions are unavailable." >&2
+  exit 2
+fi
+
+if ! git -C "${repo_root}" show \
   "${pinned_commit}:tests/acceptance_roles.sql" \
-  >"${temp_root}/acceptance_roles.sql"
-"${pg_bindir}/psql" \
+  >"${temp_root}/acceptance_roles.sql" 2>>"${sql_log}"; then
+  echo "Legacy replay NOT_VERIFIED: compatibility prelude extraction failed." >&2
+  exit 2
+fi
+if ! "${pg_bindir}/psql" \
   -X \
   "${pg_args[@]}" \
   -d scaler_acceptance \
   -v ON_ERROR_STOP=1 \
   -f "${temp_root}/acceptance_roles.sql" \
-  >"${sql_log}" 2>&1
+  >"${sql_log}" 2>&1; then
+  echo "Legacy replay NOT_VERIFIED: compatibility prelude failed." >&2
+  exit 2
+fi
 
 mapfile -t migration_paths < <(
   python3 - "${manifest}" <<'PY'
@@ -149,9 +208,12 @@ ordinal=0
 for migration_path in "${migration_paths[@]}"; do
   ordinal=$((ordinal + 1))
   extracted="${temp_root}/migration-${ordinal}.sql"
-  git -C "${repo_root}" show \
+  if ! git -C "${repo_root}" show \
     "${pinned_commit}:${migration_path}" \
-    >"${extracted}"
+    >"${extracted}" 2>>"${sql_log}"; then
+    echo "Legacy replay FAIL: pinned migration extraction failed." >&2
+    exit 1
+  fi
   if ! "${pg_bindir}/psql" \
     -X \
     "${pg_args[@]}" \
@@ -164,22 +226,30 @@ for migration_path in "${migration_paths[@]}"; do
   fi
 done
 
-database_name="$(
-  "${pg_bindir}/psql" -X "${pg_args[@]}" -d scaler_acceptance -Atqc \
-    "select current_database()"
-)"
-role_count="$(
-  "${pg_bindir}/psql" -X "${pg_args[@]}" -d scaler_acceptance -Atqc \
-    "select count(*) from pg_catalog.pg_roles where rolname in ('anon', 'authenticated', 'service_role')"
-)"
-extension_count="$(
-  "${pg_bindir}/psql" -X "${pg_args[@]}" -d scaler_acceptance -Atqc \
-    "select count(*) from pg_catalog.pg_extension where extname in ('pgcrypto', 'btree_gist')"
-)"
-schema_exists="$(
-  "${pg_bindir}/psql" -X "${pg_args[@]}" -d scaler_acceptance -Atqc \
-    "select (to_regnamespace('scaler') is not null)::int"
-)"
+query_scalar() {
+  "${pg_bindir}/psql" \
+    -X \
+    "${pg_args[@]}" \
+    -d scaler_acceptance \
+    -Atqc "$1" \
+    2>>"${sql_log}"
+}
+
+if ! database_name="$(query_scalar "select current_database()")" \
+  || ! role_count="$(
+    query_scalar \
+      "select count(*) from pg_catalog.pg_roles where rolname in ('anon', 'authenticated', 'service_role')"
+  )" \
+  || ! extension_count="$(
+    query_scalar \
+      "select count(*) from pg_catalog.pg_extension where extname in ('pgcrypto', 'btree_gist')"
+  )" \
+  || ! schema_exists="$(
+    query_scalar "select (to_regnamespace('scaler') is not null)::int"
+  )"; then
+  echo "Legacy replay FAIL: post-replay verification query failed." >&2
+  exit 1
+fi
 
 if [[ "${database_name}" != "scaler_acceptance" ]] \
   || [[ "${role_count}" != "3" ]] \

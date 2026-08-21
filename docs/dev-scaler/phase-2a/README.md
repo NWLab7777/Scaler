@@ -18,9 +18,9 @@
 
 | 경로 | 소유권 | 허용 동작 | 금지 동작 |
 |---|---|---|---|
-| `supabase/` | Vernier legacy | pinned replay, hash 검증, 읽기 | 수정, 이동, NeoKAI 배포, seed 실행 |
+| `supabase/` (`--workdir .`) | Vernier legacy | pinned replay, hash 검증, 읽기 | 수정, 이동, NeoKAI 배포, seed 실행 |
 | `supabase/migrations/` | Vernier legacy migration | 66개 파일의 byte 비교 | 추가, 삭제, rename, timestamp·순서·내용 변경 |
-| `neokai/supabase/` | NeoKAI active workdir | 로컬 구조·정적 검사 | 원격 link, deploy, Edge Function, OAuth |
+| `neokai/supabase/` (`--workdir neokai`) | NeoKAI active config | 로컬 구조·정적 검사 | 원격 link, deploy, Edge Function, OAuth |
 | `neokai/supabase/migrations/` | NeoKAI active migration path | Phase 2A에서는 빈 경로 유지 | Phase 2B DDL 추가 |
 
 오케스트레이터는 `neokai/orchestrator-paths.json`만 경로 계약으로 사용한다.
@@ -64,8 +64,9 @@ manifest에는 생성 시각이나 머신 경로를 넣지 않는다. 같은 Git
 7. active path의 symlink와 legacy path alias 거부
 8. 오케스트레이터 계약에서 원격 link·deploy와 Phase 2B migration 거부
 
-금지 값은 legacy 자산에서 실행 시 추출하며 새 문서나 manifest에 복제하지
-않는다. 오류 메시지는 값 자체를 출력하지 않고 종류와 파일만 표시한다.
+금지 값과 seed fingerprint는 mutable worktree가 아니라 pinned commit의 Git
+blob에서 실행 시 추출하며 새 문서나 manifest에 복제하지 않는다. 오류
+메시지는 값 자체를 출력하지 않고 종류와 파일만 표시한다.
 
 ## 격리 replay
 
@@ -75,8 +76,11 @@ scripts/test_phase2a_legacy_replay_isolated.sh
 
 replay runner는:
 
-- `DATABASE_URL`, Supabase DB URL, `PGHOST`, `PGSERVICE`를 거부한다.
+- `DATABASE_URL`, Supabase DB URL, `PGHOST`, `PGHOSTADDR`, `PGSERVICE`를
+  거부한다.
 - 네트워크 listener가 없는 임시 `initdb` cluster만 사용한다.
+- 고정된 `/tmp` template을 사용하고 사용자 `TMPDIR`·psql startup file을
+  신뢰하지 않는다.
 - pinned commit의 blob을 manifest 순서로 추출한다.
 - Supabase compatibility role prelude 뒤 66개 migration만 적용한다.
 - production bootstrap을 포함한 모든 seed를 실행하지 않는다.

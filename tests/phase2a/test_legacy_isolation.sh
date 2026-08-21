@@ -39,13 +39,16 @@ fi
 
 cp -a "${repo_root}/neokai/supabase" "${temp_root}/active-project-ref"
 python3 - \
-  "${repo_root}/supabase/config.toml" \
+  "${repo_root}" \
   "${temp_root}/active-project-ref/config.toml" <<'PY'
 import pathlib
 import sys
-import tomllib
 
-legacy = tomllib.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+repo_root = pathlib.Path(sys.argv[1])
+sys.path.insert(0, str(repo_root / "scripts"))
+from check_phase2a_legacy_isolation import pinned_legacy_config
+
+legacy = pinned_legacy_config()
 target = pathlib.Path(sys.argv[2])
 text = target.read_text(encoding="utf-8")
 text = text.replace("neokai-dev-scaler-local", legacy["project_id"])
@@ -59,6 +62,48 @@ if python3 "${checker}" \
   exit 1
 fi
 
+python3 - \
+  "${repo_root}" \
+  "${checker}" \
+  "${temp_root}" <<'PY'
+import pathlib
+import shutil
+import subprocess
+import sys
+
+repo_root = pathlib.Path(sys.argv[1])
+checker = pathlib.Path(sys.argv[2])
+temp_root = pathlib.Path(sys.argv[3])
+sys.path.insert(0, str(repo_root / "scripts"))
+from check_phase2a_legacy_isolation import legacy_forbidden_tokens
+
+tokens = legacy_forbidden_tokens()
+for kind in ("fixed UUID", "legacy project reference", "legacy endpoint"):
+    token = next((value for value, token_kind in tokens.items() if token_kind == kind), None)
+    if token is None:
+        raise SystemExit(f"missing pinned token category: {kind}")
+    active_root = temp_root / ("active-" + kind.replace(" ", "-"))
+    shutil.copytree(repo_root / "neokai/supabase", active_root)
+    (active_root / "synthetic-leak.txt").write_text(token + "\n", encoding="utf-8")
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(checker),
+            "--active-root",
+            str(active_root),
+            "--skip-orchestrator-contract",
+        ],
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    output = result.stdout + result.stderr
+    if result.returncode == 0 or kind not in output:
+        raise SystemExit(f"pinned leakage category was not rejected: {kind}")
+    if token in output:
+        raise SystemExit(f"pinned leakage value was exposed: {kind}")
+PY
+
 cp -a "${repo_root}/neokai/supabase" "${temp_root}/active-seed"
 printf 'select 1;\n' >"${temp_root}/active-seed/seed.sql"
 if python3 "${checker}" \
@@ -66,6 +111,41 @@ if python3 "${checker}" \
   --skip-orchestrator-contract \
   >/dev/null 2>&1; then
   echo "Expected active seed SQL to fail." >&2
+  exit 1
+fi
+
+cp -a "${repo_root}/neokai/supabase" "${temp_root}/active-renamed-seed"
+python3 - \
+  "${repo_root}" \
+  "${temp_root}/active-renamed-seed/renamed-input.sql" <<'PY'
+import pathlib
+import sys
+
+repo_root = pathlib.Path(sys.argv[1])
+target = pathlib.Path(sys.argv[2])
+sys.path.insert(0, str(repo_root / "scripts"))
+from check_phase2a_legacy_isolation import PINNED_COMMIT, git_bytes, pinned_legacy_paths
+
+seed_path = next(
+    path
+    for path in pinned_legacy_paths()
+    if pathlib.PurePosixPath(path).parent == pathlib.PurePosixPath("supabase")
+    and pathlib.PurePosixPath(path).name.startswith("seed")
+)
+target.write_bytes(git_bytes("show", f"{PINNED_COMMIT}:{seed_path}"))
+PY
+set +e
+renamed_seed_output="$(
+  python3 "${checker}" \
+    --active-root "${temp_root}/active-renamed-seed" \
+    --skip-orchestrator-contract \
+    2>&1
+)"
+renamed_seed_status=$?
+set -e
+if [[ "${renamed_seed_status}" -ne 1 ]] \
+  || [[ "${renamed_seed_output}" != *"legacy seed content"* ]]; then
+  echo "Expected renamed legacy seed content to fail." >&2
   exit 1
 fi
 
