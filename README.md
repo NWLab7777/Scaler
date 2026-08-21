@@ -37,9 +37,18 @@ NeoKAI Dev Scaler는 한 명의 창업자와 AI agent 팀이 개발 맥락, 출�
 - [결정 목록](docs/dev-scaler/OPEN_DECISIONS.md)
 - [ADR 목록](docs/adr/)
 
-## 다음 구현 gate
+## Phase 2 시작 승인 gate
 
-Phase 2를 시작하기 전에 다음을 검토·승인해야 합니다.
+현재 Phase 2 실행은 승인되지 않았습니다. 시작하려면 다음을 별도로 승인해야 합니다.
+
+1. Phase 2A legacy 격리와 lineage manifest 작업 범위
+2. Phase 2B selective baseline 구현 범위
+3. 새 Supabase 프로젝트 생성·연결 시점
+4. 외부 connector와 remote MCP를 계속 제외한다는 경계
+
+## NeoKAI 배포 승인 gate
+
+Phase 2를 수행하더라도 다음 결과가 검토되기 전에는 배포할 수 없습니다.
 
 1. legacy migration SHA-256 lineage manifest
 2. legacy migration의 NeoKAI 배포 경로 격리

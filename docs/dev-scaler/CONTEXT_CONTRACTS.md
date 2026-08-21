@@ -157,6 +157,7 @@ run_status:
   "capability": "repository_write",
   "capability_activation_status": "enabled",
   "requested_by_actor_id": "actor_id_cursor_uuid",
+  "human_approver_actor_ids": ["actor_id_founder_uuid"],
   "authority": {
     "mode": "solo_bootstrap",
     "policy_version": "authority_policy_version",
@@ -183,6 +184,8 @@ run_status:
 승인·거절·defer는 별도 `ApprovalDecision` event다. AI Actor가 decision을 만들 수 없다. critical 요청은 ADR-0004의 사전 증거가 모두 있어야 한다.
 
 critical 요청은 `authority.mode`, 정책 version, 실행 전 quorum, `single_human_exception` event와 독립 검토의 유무·시점을 불변으로 고정한다. 미래 사후 검토는 실행 전 독립 승인이 있었던 것으로 다시 표기할 수 없다. `disabled` 또는 `deferred` capability에는 ApprovalRequest를 만들거나 실행 token을 발급할 수 없다.
+
+ApprovalRequest에는 `single_human_exception_required`를 기록한다. 실제 founder 예외가 승인되면 별도 ApprovalDecision/ExecutionAuthorization이 `single_human_exception_event_id`를 생성하고, 종료 RunReceipt가 그 ID를 참조한다. 예외가 필요 없는 요청에서는 event ID를 만들지 않는다.
 
 ## Binding과 Sync
 
