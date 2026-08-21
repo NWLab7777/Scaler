@@ -226,6 +226,11 @@ def validate_orchestrator_contract(contract_path: pathlib.Path) -> None:
         "ownership": "vernier_legacy_replay_only",
         "mutable": False,
     }
+    if (
+        type(legacy.get("mutable")) is not bool
+        or legacy.get("mutable") is not False
+    ):
+        raise AssertionError("orchestrator legacy mutability flag is invalid")
     if legacy != expected_legacy:
         raise AssertionError("orchestrator legacy ownership contract changed")
     active = contract.get("active", {})
@@ -235,6 +240,11 @@ def validate_orchestrator_contract(contract_path: pathlib.Path) -> None:
         or authorized_migration_count != 0
     ):
         raise AssertionError("orchestrator active migration count is invalid")
+    for key in ("remote_project_link_authorized", "deployment_authorized"):
+        if type(active.get(key)) is not bool or active.get(key) is not False:
+            raise AssertionError(
+                f"orchestrator active authorization flag is invalid: {key}"
+            )
     expected_active = {
         "supabase_workdir": "neokai/supabase",
         "migration_root": ACTIVE_MIGRATION_ROOT,

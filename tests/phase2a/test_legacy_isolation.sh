@@ -131,6 +131,27 @@ if python3 "${checker}" \
   exit 1
 fi
 
+cp "${repo_root}/neokai/orchestrator-paths.json" \
+  "${temp_root}/orchestrator-integer-flags.json"
+python3 - "${temp_root}/orchestrator-integer-flags.json" <<'PY'
+import json
+import pathlib
+import sys
+
+path = pathlib.Path(sys.argv[1])
+contract = json.loads(path.read_text(encoding="utf-8"))
+contract["legacy"]["mutable"] = 0
+contract["active"]["remote_project_link_authorized"] = 0
+contract["active"]["deployment_authorized"] = 0
+path.write_text(json.dumps(contract), encoding="utf-8")
+PY
+if python3 "${checker}" \
+  --orchestrator-contract "${temp_root}/orchestrator-integer-flags.json" \
+  >/dev/null 2>&1; then
+  echo "Expected integer authorization flags to fail." >&2
+  exit 1
+fi
+
 set +e
 refusal_output="$(
   DATABASE_URL="postgresql://example.invalid/test" "${replay}" 2>&1
