@@ -6,6 +6,7 @@ import hashlib
 import json
 import pathlib
 import re
+import subprocess
 import sys
 
 
@@ -41,6 +42,7 @@ PHASE2B_BASE_COMMIT = "59dfce1d2c3fdaf95bc73f15df2d4d3a1600e32e"
 PHASE2B_TERMINATION = "superseded by an approved Phase 2C authorization"
 EXPECTED_LEGACY_COUNT = 66
 SHA256_RE = re.compile(r"[0-9a-f]{64}")
+APPROVAL_INBOX = "proposed_normal_human_surface"
 
 EXPECTED_SERVICE_PORTS = [
     "create_mission",
@@ -51,6 +53,97 @@ EXPECTED_SERVICE_PORTS = [
     "record_human_decision",
     "get_task_status",
 ]
+
+P1_ALLOWED_PATHS = frozenset(
+    {
+        ".github/workflows/phase2c-governance.yml",
+        "docs/adr/0007-phase2c-service-and-inbox.md",
+        "docs/dev-scaler/CURRENT_STATE.md",
+        "docs/dev-scaler/OPEN_DECISIONS.md",
+        "docs/dev-scaler/PHASE2C_THREAT_MODEL.md",
+        "neokai/authorizations/phase2c-service.json",
+        "tests/phase2c/test_phase2c_authorization.py",
+    }
+)
+
+PHASE2C_KEYS = {
+    "schema_version",
+    "authorization_id",
+    "phase",
+    "authorization_class",
+    "governance_status",
+    "executable",
+    "implementation_authorized",
+    "p1a_authorized",
+    "p2_authorized",
+    "later_gates_authorized",
+    "satisfies_phase2b_termination_condition",
+    "proposal_baseline",
+    "base_commit",
+    "successor_of",
+    "migration_root",
+    "legacy_migration_root",
+    "authorized_migration_count",
+    "authorized_migrations",
+    "active_neokai_migration_count_remains",
+    "preserves_phase2a_legacy_contract",
+    "preserves_phase2b_core_authorization",
+    "remote_project_link_authorized",
+    "deployment_authorized",
+    "oauth_provider_selected",
+    "future_migration_freeze",
+    "proposed_boundary",
+    "prohibited_scope",
+    "termination_condition",
+}
+
+SUCCESSOR_KEYS = {
+    "phase",
+    "contract",
+    "authorization_id",
+    "base_commit",
+    "termination_condition",
+    "predecessor_remains_active",
+}
+
+FREEZE_KEYS = {
+    "required_stage",
+    "requires_separate_approval",
+    "requires_reviewed_base_sha",
+    "requires_exact_path_and_sha256",
+    "path",
+    "sha256",
+    "executable",
+    "note",
+}
+
+BOUNDARY_KEYS = {
+    "service_ports",
+    "approval_inbox",
+    "implementation_status",
+}
+
+MIGRATION_ENTRY_KEYS = {
+    "path",
+    "sha256",
+}
+
+FALSE_FLAGS = (
+    "executable",
+    "implementation_authorized",
+    "p1a_authorized",
+    "p2_authorized",
+    "later_gates_authorized",
+    "satisfies_phase2b_termination_condition",
+    "remote_project_link_authorized",
+    "deployment_authorized",
+    "oauth_provider_selected",
+)
+
+TRUE_FLAGS = (
+    "preserves_phase2a_legacy_contract",
+    "preserves_phase2b_core_authorization",
+)
 
 REQUIRED_PROHIBITIONS = (
     "database_service_port_implementation",
@@ -104,6 +197,24 @@ def expect(condition: bool, message: str) -> None:
         raise AssertionError(message)
 
 
+def expect_exact_keys(value: object, allowed: set[str], message: str) -> dict:
+    expect(isinstance(value, dict), message)
+    extra = set(value) - allowed
+    missing = allowed - set(value)
+    expect(not extra, "unknown grant/path field")
+    expect(not missing, message)
+    return value
+
+
+def expect_int(value: object, message: str) -> int:
+    expect(type(value) is int, message)
+    return value
+
+
+def expect_bool_type(value: object, message: str) -> None:
+    expect(type(value) is bool, message)
+
+
 def active_sql_files() -> list[pathlib.Path]:
     return sorted(ACTIVE_ROOT.glob("*.sql"))
 
@@ -116,9 +227,46 @@ def future_migration_path_lacks_exact_sha256(entry: dict) -> bool:
     return not (isinstance(digest, str) and SHA256_RE.fullmatch(digest))
 
 
-def reject_root_supabase_paths(authorization: dict) -> None:
-    for entry in authorization.get("authorized_migrations") or []:
-        path = str(entry.get("path", ""))
+def git_lines(*args: str) -> list[str]:
+    result = subprocess.run(
+        ["git", *args],
+        cwd=ROOT,
+        check=False,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    expect(
+        result.returncode == 0,
+        "P1 file scope check could not read git diff",
+    )
+    return [line for line in result.stdout.splitlines() if line]
+
+
+def repository_changed_paths(base: str) -> set[str]:
+    return set(
+        git_lines("diff", "--name-only", f"{base}...HEAD")
+        + git_lines("diff", "--name-only", "HEAD")
+        + git_lines("diff", "--name-only", "--cached")
+        + git_lines("ls-files", "--others", "--exclude-standard")
+    )
+
+
+def validate_authorized_migrations(authorization: dict) -> None:
+    migrations = authorization.get("authorized_migrations")
+    expect(type(migrations) is list, "authorized migrations list is malformed")
+    for entry in migrations:
+        expect(isinstance(entry, dict), "authorized migration entry is malformed")
+        extra = set(entry) - MIGRATION_ENTRY_KEYS
+        expect(not extra, "unknown grant/path field")
+        missing = MIGRATION_ENTRY_KEYS - set(entry)
+        expect(not missing, "authorized migration entry is malformed")
+        path = entry.get("path")
+        digest = entry.get("sha256")
+        expect(
+            isinstance(path, str) and isinstance(digest, str),
+            "authorized migration entry is malformed",
+        )
         expect(
             not path.startswith("supabase/migrations/"),
             "root supabase/ entered the NeoKAI active path",
@@ -130,11 +278,31 @@ def reject_root_supabase_paths(authorization: dict) -> None:
 
 
 def validate_phase2c_proposal(authorization: dict) -> None:
-    reject_root_supabase_paths(authorization)
+    expect(isinstance(authorization, dict), "P1 authorization is not an object")
+    expect_exact_keys(
+        authorization,
+        PHASE2C_KEYS,
+        "authorization fields are invalid",
+    )
+    expect_int(authorization.get("schema_version"), "schema_version is not an int")
     expect(
         authorization.get("schema_version") == 1,
         "P1 schema_version drifted",
     )
+    expect_int(
+        authorization.get("authorized_migration_count"),
+        "migration count is not an int",
+    )
+    expect_int(
+        authorization.get("active_neokai_migration_count_remains"),
+        "migration count is not an int",
+    )
+    for key in FALSE_FLAGS + TRUE_FLAGS:
+        expect_bool_type(
+            authorization.get(key),
+            f"P1 flag type is invalid: {key}",
+        )
+    validate_authorized_migrations(authorization)
     expect(
         authorization.get("authorization_id") == PHASE2C_AUTHORIZATION_ID,
         "P1 authorization_id drifted",
@@ -194,8 +362,15 @@ def validate_phase2c_proposal(authorization: dict) -> None:
         authorization.get("preserves_phase2b_core_authorization") is True,
         "P1 dropped the Phase 2B-Core authorization",
     )
-    successor = authorization.get("successor_of")
-    expect(isinstance(successor, dict), "P1 successor relationship is missing")
+    successor = expect_exact_keys(
+        authorization.get("successor_of"),
+        SUCCESSOR_KEYS,
+        "P1 successor relationship is missing",
+    )
+    expect(
+        successor.get("phase") == "2B-Core",
+        "P1 successor phase drifted",
+    )
     expect(
         successor.get("contract") == PHASE2B_CONTRACT,
         "P1 successor contract drifted",
@@ -207,6 +382,10 @@ def validate_phase2c_proposal(authorization: dict) -> None:
     expect(
         successor.get("base_commit") == PHASE2B_BASE_COMMIT,
         "P1 successor base commit drifted",
+    )
+    expect_bool_type(
+        successor.get("predecessor_remains_active"),
+        "P1 successor flag type is invalid: predecessor_remains_active",
     )
     expect(
         successor.get("predecessor_remains_active") is True,
@@ -233,13 +412,28 @@ def validate_phase2c_proposal(authorization: dict) -> None:
         "production_promotion",
     ):
         expect(item in prohibited, f"AI or production prohibition missing: {item}")
-    freeze = authorization.get("future_migration_freeze")
-    expect(isinstance(freeze, dict), "future migration freeze is missing")
+    freeze = expect_exact_keys(
+        authorization.get("future_migration_freeze"),
+        FREEZE_KEYS,
+        "future migration freeze is missing",
+    )
     expect(freeze.get("required_stage") == "P2", "future freeze stage is not P2")
+    expect_bool_type(
+        freeze.get("requires_separate_approval"),
+        "P1 freeze flag type is invalid: requires_separate_approval",
+    )
     expect(freeze.get("requires_separate_approval") is True, "P2 approval not required")
+    expect_bool_type(
+        freeze.get("requires_reviewed_base_sha"),
+        "P1 freeze flag type is invalid: requires_reviewed_base_sha",
+    )
     expect(
         freeze.get("requires_reviewed_base_sha") is True,
         "reviewed base SHA is not required",
+    )
+    expect_bool_type(
+        freeze.get("requires_exact_path_and_sha256"),
+        "P1 freeze flag type is invalid: requires_exact_path_and_sha256",
     )
     expect(
         freeze.get("requires_exact_path_and_sha256") is True,
@@ -251,9 +445,16 @@ def validate_phase2c_proposal(authorization: dict) -> None:
     )
     expect(freeze.get("path") is None, "P1 froze a migration path")
     expect(freeze.get("sha256") is None, "P1 froze a migration digest")
+    expect_bool_type(
+        freeze.get("executable"),
+        "P1 freeze flag type is invalid: executable",
+    )
     expect(freeze.get("executable") is False, "future freeze is executable")
-    proposed = authorization.get("proposed_boundary")
-    expect(isinstance(proposed, dict), "proposed boundary is missing")
+    proposed = expect_exact_keys(
+        authorization.get("proposed_boundary"),
+        BOUNDARY_KEYS,
+        "proposed boundary is missing",
+    )
     expect(
         proposed.get("service_ports") == EXPECTED_SERVICE_PORTS,
         "service port set drifted",
@@ -261,6 +462,10 @@ def validate_phase2c_proposal(authorization: dict) -> None:
     expect(
         len(proposed.get("service_ports") or []) == 7,
         "extra service port added",
+    )
+    expect(
+        proposed.get("approval_inbox") == APPROVAL_INBOX,
+        "approval_inbox drifted",
     )
     expect(
         proposed.get("implementation_status") == "not_authorized",
@@ -339,6 +544,12 @@ def validate_worktree_isolation() -> None:
         not any(ACTIVE_ROOT.joinpath(path.name).exists() for path in legacy),
         "a legacy migration entered the active NeoKAI path",
     )
+
+
+def validate_p1_file_scope() -> None:
+    changed = repository_changed_paths(PROPOSAL_BASELINE)
+    unexpected = sorted(path for path in changed if path not in P1_ALLOWED_PATHS)
+    expect(not unexpected, f"P1 file scope escaped: {unexpected}")
 
 
 def validate_documentation() -> None:
@@ -450,12 +661,27 @@ def expect_failure(name: str, mutate, substring: str) -> None:
     raise AssertionError(f"negative case unexpectedly passed: {name}")
 
 
+def expect_phase2b_failure(name: str, mutate, substring: str) -> None:
+    authorization = copy.deepcopy(load_json(PHASE2B_AUTHORIZATION))
+    mutate(authorization)
+    try:
+        validate_phase2b_unchanged(authorization)
+    except AssertionError as error:
+        if substring not in str(error):
+            raise AssertionError(
+                f"Phase 2B mutation failed for the wrong reason: {name}: {error}"
+            ) from error
+        return
+    raise AssertionError(f"Phase 2B mutation unexpectedly passed: {name}")
+
+
 def main() -> int:
     phase2b = load_json(PHASE2B_AUTHORIZATION)
     phase2c = load_json(PHASE2C_AUTHORIZATION)
     validate_phase2b_unchanged(phase2b)
     validate_phase2c_proposal(phase2c)
     validate_worktree_isolation()
+    validate_p1_file_scope()
     validate_documentation()
 
     cases = [
@@ -463,6 +689,11 @@ def main() -> int:
             "schema-version",
             lambda auth: auth.__setitem__("schema_version", 2),
             "schema_version drifted",
+        ),
+        (
+            "schema-version-bool",
+            lambda auth: auth.__setitem__("schema_version", True),
+            "schema_version is not an int",
         ),
         (
             "authorization-id",
@@ -490,9 +721,19 @@ def main() -> int:
             "migration count is not zero",
         ),
         (
+            "migration-count-bool",
+            lambda auth: auth.__setitem__("authorized_migration_count", False),
+            "migration count is not an int",
+        ),
+        (
             "deployment",
             lambda auth: auth.__setitem__("deployment_authorized", True),
             "deployment_authorized",
+        ),
+        (
+            "flag-int",
+            lambda auth: auth.__setitem__("deployment_authorized", 0),
+            "flag type is invalid: deployment_authorized",
         ),
         (
             "project-link",
@@ -524,6 +765,62 @@ def main() -> int:
                 [item for item in auth["prohibited_scope"] if item != "mcp"],
             ),
             "missing ['mcp']",
+        ),
+        (
+            "unknown-grant-field",
+            lambda auth: auth.__setitem__("grant", True),
+            "unknown grant/path field",
+        ),
+        (
+            "unknown-path-field",
+            lambda auth: auth.__setitem__(
+                "implementation_path",
+                "apps/approval-inbox/page.tsx",
+            ),
+            "unknown grant/path field",
+        ),
+        (
+            "successor-phase",
+            lambda auth: auth["successor_of"].__setitem__("phase", "2C-Service"),
+            "successor phase drifted",
+        ),
+        (
+            "approval-inbox",
+            lambda auth: auth["proposed_boundary"].__setitem__(
+                "approval_inbox",
+                "implemented_inbox",
+            ),
+            "approval_inbox drifted",
+        ),
+        (
+            "malformed-migration-list",
+            lambda auth: auth.__setitem__(
+                "authorized_migrations",
+                {"path": "neokai/supabase/migrations/future.sql"},
+            ),
+            "authorized migrations list is malformed",
+        ),
+        (
+            "malformed-migration-entry",
+            lambda auth: auth.__setitem__(
+                "authorized_migrations",
+                ["neokai/supabase/migrations/future.sql"],
+            ),
+            "authorized migration entry is malformed",
+        ),
+        (
+            "unknown-migration-grant",
+            lambda auth: auth.__setitem__(
+                "authorized_migrations",
+                [
+                    {
+                        "path": "neokai/supabase/migrations/future.sql",
+                        "sha256": "0" * 64,
+                        "grant": True,
+                    }
+                ],
+            ),
+            "unknown grant/path field",
         ),
         (
             "root-supabase-path",
@@ -583,19 +880,14 @@ def main() -> int:
     for name, mutate, substring in cases:
         expect_failure(name, mutate, substring)
 
-    mutated_2b = copy.deepcopy(phase2b)
-    mutated_2b["authorized_migrations"][0]["sha256"] = "0" * 64
-    try:
-        expect(
-            mutated_2b["authorized_migrations"][0]["sha256"]
-            == PHASE2B_MIGRATION_SHA256,
-            "Phase 2B.1 migration digest changed",
-        )
-    except AssertionError as error:
-        if "Phase 2B.1 migration digest changed" not in str(error):
-            raise
-    else:
-        raise AssertionError("Phase 2B.1 mutation unexpectedly passed")
+    expect_phase2b_failure(
+        "phase2b-migration-digest",
+        lambda auth: auth["authorized_migrations"][0].__setitem__(
+            "sha256",
+            "0" * 64,
+        ),
+        "Phase 2B authorized migration changed",
+    )
 
     print(
         "Phase 2C P1 authorization tests PASS: "

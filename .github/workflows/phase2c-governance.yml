@@ -2,23 +2,7 @@ name: Phase 2C Governance
 
 on:
   pull_request:
-    paths:
-      - ".github/workflows/phase2c-governance.yml"
-      - "docs/adr/0007-phase2c-service-and-inbox.md"
-      - "docs/dev-scaler/PHASE2C_THREAT_MODEL.md"
-      - "docs/dev-scaler/CURRENT_STATE.md"
-      - "docs/dev-scaler/OPEN_DECISIONS.md"
-      - "neokai/authorizations/phase2c-service.json"
-      - "tests/phase2c/**"
   push:
-    paths:
-      - ".github/workflows/phase2c-governance.yml"
-      - "docs/adr/0007-phase2c-service-and-inbox.md"
-      - "docs/dev-scaler/PHASE2C_THREAT_MODEL.md"
-      - "docs/dev-scaler/CURRENT_STATE.md"
-      - "docs/dev-scaler/OPEN_DECISIONS.md"
-      - "neokai/authorizations/phase2c-service.json"
-      - "tests/phase2c/**"
 
 permissions:
   contents: read
@@ -39,6 +23,42 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
           show-progress: false
+
+      - name: Enforce exact P1 file scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import subprocess
+          import sys
+
+          BASE = "2cacb79675fb0b85a702ff1d59bb38cce025c65c"
+          ALLOWED = {
+              ".github/workflows/phase2c-governance.yml",
+              "docs/adr/0007-phase2c-service-and-inbox.md",
+              "docs/dev-scaler/CURRENT_STATE.md",
+              "docs/dev-scaler/OPEN_DECISIONS.md",
+              "docs/dev-scaler/PHASE2C_THREAT_MODEL.md",
+              "neokai/authorizations/phase2c-service.json",
+              "tests/phase2c/test_phase2c_authorization.py",
+          }
+          result = subprocess.run(
+              ["git", "diff", "--name-only", f"{BASE}...HEAD"],
+              check=False,
+              text=True,
+              stdout=subprocess.PIPE,
+              stderr=subprocess.PIPE,
+          )
+          if result.returncode != 0:
+              print("P1 file scope check could not read git diff", file=sys.stderr)
+              print(result.stderr, file=sys.stderr)
+              sys.exit(1)
+          changed = {line for line in result.stdout.splitlines() if line}
+          unexpected = sorted(path for path in changed if path not in ALLOWED)
+          if unexpected:
+              print(f"P1 file scope escaped: {unexpected}", file=sys.stderr)
+              sys.exit(1)
+          PY
 
       - name: Run Phase 2C and predecessor static contracts
         shell: bash
