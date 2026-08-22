@@ -8,10 +8,10 @@
 - Phase 2A 실행: `completed`
 - Phase 2B.1 실행: `implemented_locally_not_deployed`
 - NeoKAI 배포: `not_authorized`
-- 기본 브랜치 기준 커밋: `bee882c3722b3640370cb7293d772f72bd1c9223`
+- Phase 2A 병합 기준 커밋: `bee882c3722b3640370cb7293d772f72bd1c9223`
 - Phase 2A 검증 기준: `59dfce1d2c3fdaf95bc73f15df2d4d3a1600e32e`
 - 기존 구현 기준: `origin/ai-development@5a4a630043213b114be50d4153038799edaa9529`
-- 통합 브랜치: `cursor/neokai-dev-scaler-6e38`
+- Phase 2B.1 검토 브랜치: `cursor/neokai-phase2b-core-6e38`
 
 ## 확인된 구성값
 
@@ -36,7 +36,7 @@ deployment_target_for_remote_mcp: "UNKNOWN"
 completed_phase: "PHASE_2B1_CORE_LOCAL_IMPLEMENTATION"
 phase2a_execution_status: "COMPLETED"
 phase2a_validated_ref: "59dfce1d2c3fdaf95bc73f15df2d4d3a1600e32e"
-next_phase_requires_approval: "PHASE_2B1_INDEPENDENT_REVIEW_AND_REPLAY"
+next_phase_requires_approval: "PHASE_2C_SERVICE_AND_APPROVAL_SURFACE"
 phase2b_execution_status: "IMPLEMENTED_LOCALLY_NOT_DEPLOYED"
 neokai_deployment_status: "NOT_AUTHORIZED"
 ```
@@ -47,7 +47,7 @@ neokai_deployment_status: "NOT_AUTHORIZED"
 |---|---|---|
 | 현재 대상은 private `NWLab7777/Scaler` 저장소다 | `observed` | `gh repo view`, Git remote |
 | 기본 브랜치는 `main`이다 | `observed` | GitHub 저장소 메타데이터 |
-| `main` tip은 `e7ebbec7430cd2bc10154d9b09fc21a289637d85`이며 README만 있다 | `observed` | `git ls-tree origin/main` |
+| Phase 0 조사 당시 `main@e7ebbec...`에는 README만 있었다 | `historical_observation` | 당시 `git ls-tree origin/main` |
 | 기존 Scaler 제작본은 `ai-development@5a4a630...`에 있다 | `observed` | 사용자 제공 branch와 `git fetch`/`git ls-tree` |
 | `main`과 `ai-development`는 `6c4b81b...`에서 분기했다 | `observed` | `git merge-base` |
 | `ai-development`는 `main` 대비 73커밋 앞서고 1커밋 뒤처져 있다 | `observed` | `git rev-list --left-right --count` |
@@ -59,7 +59,7 @@ neokai_deployment_status: "NOT_AUTHORIZED"
 | 사용자는 현재 저장소의 NeoKAI Dev Scaler 전환을 지시했다 | `observed` | 2026-08-21 09:37 UTC 사용자 메시지 |
 | 사용자는 `ai-development`를 구현 기준 후보로 삼도록 지시했다 | `observed` | 2026-08-21 10:05 UTC 사용자 메시지 |
 | 사용자는 `ai-development`에서 통합 브랜치를 만들고 Phase 0 문서만 이식하도록 결정했다 | `observed` | 2026-08-21 설계 인터뷰 |
-| 현재 통합 브랜치는 `ai-development@5a4a630...`을 merge base로 가지며 Phase 0 문서 3개 커밋이 뒤따른다 | `validated` | `git merge-base`, `git log` |
+| Phase 0 통합 브랜치는 `ai-development@5a4a630...`을 merge base로 가지며 문서 3개 커밋이 뒤따랐다 | `historical_observation` | 당시 `git merge-base`, `git log` |
 | 새 DB는 legacy migration replay 대신 최소 selective baseline을 사용한다 | `observed` | 2026-08-21 사용자 결정, ADR-0002 |
 | Supabase/PostgreSQL/Auth/Storage/Edge Function stack을 새 환경에서 유지한다 | `observed` | 2026-08-21 사용자 결정 |
 | 설계 입력 패키지 버전은 `0.1.0`이다 | `observed` | 업로드 ZIP의 `package-manifest.json` |
