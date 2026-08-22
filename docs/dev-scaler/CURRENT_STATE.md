@@ -92,7 +92,11 @@ neokai_deployment_status: "NOT_AUTHORIZED"
 - Miro: 선택된 아이디어·관계 시각화 source/projection
 - NeoKAI Runtime: Dev Scaler와 코드·DB·비밀값·배포·권한이 분리된 별도 시스템
 
-`ai-development@5a4a630...`은 Git ancestry 기준으로 채택됐다. 새 NeoKAI Supabase 프로젝트는 기존 66개 migration을 replay하지 않고 검토된 최소 계약의 새 migration chain을 사용한다. 현재 root `supabase/`는 legacy 경로이므로 격리 전에는 NeoKAI 프로젝트에 배포하지 않는다.
+`ai-development@5a4a630...`은 Git ancestry 기준으로 채택됐다. 새 NeoKAI
+Supabase 프로젝트는 기존 66개 migration을 replay하지 않고 검토된 최소 계약의
+새 migration chain을 사용한다. root `supabase/`는 영구 Vernier replay-only
+legacy 경로이며 Phase 2A 격리 완료 뒤에도 NeoKAI link, `db push`, seed 실행,
+Edge Function 배포 또는 runtime 재사용을 금지한다.
 
 ### 기존 구현과 목표 계약의 현재 매핑
 

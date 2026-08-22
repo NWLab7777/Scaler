@@ -10,7 +10,9 @@ This repository builds an internal development context and evidence control plan
 2. Preserve user and other-agent changes.
 3. Confirm the repository branch and full commit SHA match the packet.
 4. Refresh an expired or mismatched packet before mutation.
-5. Treat the root `supabase/` tree as Vernier legacy until ADR-0002 migration isolation is implemented.
+5. Treat the root `supabase/` tree as permanent Vernier replay-only legacy.
+   Phase 2A isolation does not permit NeoKAI link, `db push`, seed execution,
+   Edge Function deployment, or runtime reuse from that root workdir.
 
 ## Authority
 

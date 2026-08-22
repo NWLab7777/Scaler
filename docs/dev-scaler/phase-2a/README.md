@@ -6,6 +6,7 @@
 - 구현 상태: `completed`
 - 검증 기준: `59dfce1d2c3fdaf95bc73f15df2d4d3a1600e32e`
 - 검증 결과: PostgreSQL 16/17 replay, 66 migrations, seeds 0
+- root `supabase/`: 영구 Vernier replay-only legacy
 - Phase 2B baseline DDL: `not_authorized`
 - 원격 Supabase 연결·배포: `not_authorized`
 - 외부 connector·OAuth·MCP 변경: `not_authorized`
