@@ -2869,10 +2869,10 @@ begin
       raise exception 'run receipt exception lineage mismatch'
         using errcode = '55000';
     end if;
-    select authorization.single_human_exception_event_id
+    select authorization_record.single_human_exception_event_id
     into new.single_human_exception_event_id
-    from neokai.execution_authorizations as authorization
-    where authorization.id = new.execution_authorization_id;
+    from neokai.execution_authorizations as authorization_record
+    where authorization_record.id = new.execution_authorization_id;
     if new.event = 'started' then
       perform neokai.assert_execution_authorization_usable(
         new.execution_authorization_id,
