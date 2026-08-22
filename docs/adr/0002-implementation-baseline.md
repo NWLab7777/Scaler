@@ -86,4 +86,7 @@ NeoKAI runtime 구현 전에 다음이 있어야 한다.
 - Git provenance와 기존 테스트의 학습 가치는 유지한다.
 - 새 환경은 Vernier 배포 이력을 상속하지 않는다.
 - deferred 기능을 추가하려면 새 forward migration과 명시적 검토가 필요하다.
-- 현재 root `supabase/`는 아직 legacy 구현 경로다. 재배치 또는 배포 제외가 완료되기 전에는 이 브랜치를 NeoKAI Supabase 프로젝트에 연결하거나 `db push`하지 않는다.
+- root `supabase/`는 계속 Vernier historical legacy 구현 경로다. Phase 2A에서
+  NeoKAI 배포 discovery 제외와 lineage 검증을 완료했지만, root 경로를 NeoKAI
+  Supabase 프로젝트에 연결하거나 `db push`하는 것은 계속 금지한다. 향후 승인된
+  NeoKAI baseline은 분리된 `neokai/` workdir만 사용한다.

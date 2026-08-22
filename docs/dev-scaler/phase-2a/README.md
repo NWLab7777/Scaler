@@ -29,6 +29,10 @@
 오케스트레이터는 `neokai/orchestrator-paths.json`만 경로 계약으로 사용한다.
 root `supabase/`를 NeoKAI active workdir로 추론해서는 안 된다.
 
+이 격리로 ADR-0002의 배포 discovery 제외 조건은 충족됐다. 이는 root legacy
+경로의 재사용이나 배포 허가가 아니며, NeoKAI 프로젝트의 link·`db push`는
+분리된 baseline과 별도 승인이 생길 때까지 계속 금지한다.
+
 ## Lineage manifest
 
 `LEGACY_MIGRATION_LINEAGE.json`은 pinned Git blob에서 생성한다. 현재 worktree
