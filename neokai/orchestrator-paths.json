@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "phase": "2A",
+  "legacy": {
+    "supabase_workdir": ".",
+    "migration_root": "supabase/migrations",
+    "ownership": "vernier_legacy_replay_only",
+    "mutable": false
+  },
+  "active": {
+    "supabase_workdir": "neokai",
+    "migration_root": "neokai/supabase/migrations",
+    "ownership": "neokai_dev_scaler",
+    "authorized_migration_count": 0,
+    "remote_project_link_authorized": false,
+    "deployment_authorized": false
+  }
+}

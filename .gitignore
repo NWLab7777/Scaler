@@ -1,0 +1,9 @@
+.DS_Store
+__pycache__/
+*.pyc
+.supabase/
+supabase/.branches/
+supabase/.temp/
+.omo/
+supabase/seed* 2.sql
+tests/* 2.sql

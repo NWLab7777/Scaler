@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "evidence_type": "auth_identity_witness",
+  "observed_at": "2026-07-26T14:23:08Z",
+  "supabase_project_ref": "hdqqfodlmiratsgohaft",
+  "actor_id": "00000000-0000-0000-0000-000000000003",
+  "actor_role": "security_lead",
+  "auth_user_id_sha256": "7511a7a81b0225df1860bf2faed244b595e5ab53e87c1afa3723d88927b42056",
+  "verified_by_actor_id": "00000000-0000-0000-0000-000000000003",
+  "witness_actor_id": "00000000-0000-0000-0000-000000000002",
+  "witness_role": "cto",
+  "witness_basis": "direct_completion_confirmation_reported_by_cto",
+  "auth_checks": {
+    "matching_auth_users": 1,
+    "email_confirmed": true,
+    "password_update_http_status": 200,
+    "logout_http_status": 204,
+    "session_rows_after_logout": 0,
+    "unrevoked_refresh_tokens_after_logout": 0,
+    "existing_actor_auth_bindings": 0,
+    "current_capability_grants": 0
+  },
+  "binding_window": {
+    "valid_from": "2026-07-26T14:23:08Z",
+    "valid_until": "2027-01-22T14:23:08Z"
+  },
+  "contains_pii_or_credentials": false
+}

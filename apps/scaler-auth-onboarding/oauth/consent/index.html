@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <title>Scaler MCP 연결 승인</title>
+    <style>
+      :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+      body { margin: 0; background: #0b1020; color: #e8ecf6; }
+      main { width: min(92vw, 600px); margin: 8vh auto; padding: 32px; background: #151b2e; border: 1px solid #303953; border-radius: 18px; }
+      h1, h2 { margin-top: 0; }
+      h2 { font-size: 1.1rem; margin-top: 24px; }
+      p, li, dd { line-height: 1.55; color: #b9c2d8; }
+      .status { padding: 14px; border-radius: 10px; background: #202842; color: #dbe5ff; }
+      .status[data-tone="success"] { background: #153728; color: #b8f3d0; }
+      .status[data-tone="error"] { background: #48202a; color: #ffd3d9; }
+      form { display: grid; gap: 12px; margin-top: 22px; }
+      label { display: grid; gap: 6px; font-weight: 650; }
+      input { padding: 12px; border: 1px solid #44506f; border-radius: 9px; background: #0f1527; color: inherit; }
+      button { padding: 12px 16px; border: 0; border-radius: 9px; background: #7aa2ff; color: #081126; font-weight: 750; cursor: pointer; }
+      button.secondary { background: #343e59; color: #e8ecf6; }
+      button:disabled { opacity: .55; cursor: wait; }
+      .actions { display: flex; gap: 10px; margin-top: 22px; }
+      dl { display: grid; grid-template-columns: 120px 1fr; gap: 8px 12px; }
+      dt { font-weight: 700; }
+      dd { margin: 0; overflow-wrap: anywhere; }
+      [hidden] { display: none !important; }
+      .notice { font-size: .9rem; }
+    </style>
+    <script src="./app.js" type="module"></script>
+  </head>
+  <body>
+    <main>
+      <h1>Scaler MCP 연결 승인</h1>
+      <p id="status" class="status">연결 요청을 확인하고 있습니다.</p>
+
+      <form id="login-form" hidden>
+        <p>Vernier 팀 계정으로 로그인해야 요청 내용을 확인할 수 있습니다.</p>
+        <label>
+          이메일
+          <input id="email" type="email" autocomplete="username" required>
+        </label>
+        <label>
+          비밀번호
+          <input id="password" type="password" autocomplete="current-password" required>
+        </label>
+        <button id="login" type="submit">로그인 후 요청 확인</button>
+      </form>
+
+      <section id="consent" hidden>
+        <h2>요청한 앱</h2>
+        <dl>
+          <dt>이름</dt><dd id="client-name"></dd>
+          <dt>앱 주소</dt><dd id="client-uri"></dd>
+          <dt>돌아갈 주소</dt><dd id="redirect-uri"></dd>
+          <dt>요청 범위</dt><dd id="scope"></dd>
+        </dl>
+        <p>이 승인은 Scaler 로그인 연결만 허용합니다. 지식 조회·수정·승인 권한은 별도의 Vernier 인간 승인 없이는 생기지 않습니다.</p>
+        <div class="actions">
+          <button id="approve" type="button">연결 승인</button>
+          <button id="deny" class="secondary" type="button">거절</button>
+        </div>
+      </section>
+
+      <p class="notice">비밀번호와 토큰은 브라우저 저장소에 보관하지 않습니다. 앱 이름과 돌아갈 주소가 예상한 MCP 클라이언트와 다르면 거절하세요.</p>
+    </main>
+  </body>
+</html>

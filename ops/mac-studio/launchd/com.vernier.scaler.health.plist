@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.vernier.scaler.health</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__SCALER_REPO_DIR__/scripts/ops/health.sh</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>SCALER_CONFIG_PATH</key>
+    <string>__SCALER_CONFIG_PATH__</string>
+  </dict>
+  <key>StartInterval</key>
+  <integer>900</integer>
+  <key>StandardOutPath</key>
+  <string>__SCALER_STATE_ROOT__/logs/health.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>__SCALER_STATE_ROOT__/logs/health.err.log</string>
+</dict>
+</plist>

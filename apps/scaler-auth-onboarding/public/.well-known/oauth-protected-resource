@@ -1,0 +1,13 @@
+{
+  "resource": "https://hdqqfodlmiratsgohaft.supabase.co/functions/v1/scaler-mcp",
+  "authorization_servers": [
+    "https://hdqqfodlmiratsgohaft.supabase.co/auth/v1"
+  ],
+  "scopes_supported": [
+    "email"
+  ],
+  "bearer_methods_supported": [
+    "header"
+  ],
+  "resource_documentation": "https://github.com/Vernier-AI/Scaler/blob/ai-development/README.md"
+}
