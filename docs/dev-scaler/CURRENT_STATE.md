@@ -3,7 +3,7 @@
 ## 문서 상태
 
 - 관찰 기준: 2026-08-22 UTC
-- 현재 `main`: `2cacb79675fb0b85a702ff1d59bb38cce025c65c`
+- P1 predecessor / review baseline: `2cacb79675fb0b85a702ff1d59bb38cce025c65c` (merged PR #4). 이 SHA를 병합 이후의 현재 `main`으로 고정하지 않는다.
 - 완료 단계: `PHASE_2B1_CORE_LOCAL_IMPLEMENTATION`
 - governance status: `approved` (ADR-0001~0006 핵심 경계)
 - Phase 2A 실행: `completed`
@@ -41,7 +41,9 @@ airtable_registry_tables:
   shared_names: "tblWd8n41Ef5iCPjS"
 deployment_target_for_remote_mcp: "UNKNOWN"
 completed_phase: "PHASE_2B1_CORE_LOCAL_IMPLEMENTATION"
-current_main: "2cacb79675fb0b85a702ff1d59bb38cce025c65c"
+p1_predecessor_review_baseline: "2cacb79675fb0b85a702ff1d59bb38cce025c65c"
+p1_predecessor_source: "merged PR #4 (feat(neokai): version P0 Phase 2C planning documents)"
+current_main_note: "do not treat 2cacb79675fb0b85a702ff1d59bb38cce025c65c as a post-merge current-main claim"
 phase2a_execution_status: "COMPLETED"
 phase2a_validated_ref: "59dfce1d2c3fdaf95bc73f15df2d4d3a1600e32e"
 p0_rebaseline_status: "COMPLETED"
@@ -84,7 +86,7 @@ connector_mcp_buzz_grok_status: "NOT_AUTHORIZED"
 | `founder`만 solo bootstrap 승인자이며 request snapshot과 binding provenance가 decision, authorization, receipt까지 이어진다 | `implemented_locally` | Phase 2B.1 migration과 acceptance SQL |
 | 이 baseline은 원격 Supabase에 연결·배포되지 않았다 | `observed` | authorization flags와 실행 범위 |
 | PR #2/#3/#4는 `main`에 merge됐다 | `observed` | merge commits `bee882c3…`, `465be685…`, `2cacb796…` |
-| 현재 `main`은 `2cacb79675fb0b85a702ff1d59bb38cce025c65c`이다 | `observed` | local/`origin/main` fast-forward |
+| `2cacb79675fb0b85a702ff1d59bb38cce025c65c`는 merged PR #4의 merge commit이며 이 P1 제안의 predecessor / review baseline이다 | `observed` | PR #4 merge record; 병합 후 현재 `main` 단정이 아님 |
 | P0/P0.5 재기준선과 계획 문서 versioning이 완료됐다 | `observed` | rollout plan과 prompt package, PR #4 |
 | Phase 2C P1 거버넌스는 제안 상태이며 구현이 아니다 | `proposed` | ADR-0007, threat model, `phase2c-service.json` |
 

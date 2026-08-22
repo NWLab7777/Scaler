@@ -41,9 +41,13 @@ P1 produces governance artifacts only:
 - static tests that keep the proposal non-executable
 - status-document corrections that distinguish proposed, approved and
   implemented state
+- a static Phase 2C governance workflow that re-runs those tests and the
+  existing Phase 2A/2B checkers without SQL replay
 
-P1 does not implement a service, API, Inbox, migration, workflow, checker
-change, OAuth provider, connector, MCP, Buzz, Grok or production path.
+P1 does not implement a Phase 2C service, API, Inbox, migration, service
+workflow, checker change, OAuth provider, connector, MCP, Buzz, Grok or
+production path. The governance workflow is CI over review artifacts, not a
+Phase 2C runtime.
 
 ### What Phase 2C would be, if later approved
 
@@ -65,7 +69,13 @@ already decided in [ADR-0004](./0004-single-founder-authority.md). CLI remains
 recovery and break-glass only.
 
 These names are internal service ports. They are not MCP tool names and do not
-authorize Edge Functions, HTTP routes or an Inbox application in P1.
+authorize Edge Functions, HTTP routes or an Inbox application in P1. Extra
+service ports are forbidden until a later successor authorization names them.
+
+`get_task_status` is a read-only lineage summary for one task. It returns the
+current ContextPacket, RunReceipt, ApprovalRequest/Decision and whether that
+lineage is stale or current. It does not create, mutate or approve records and
+it is not a new eighth port.
 
 ### What this ADR does not authorize
 
@@ -77,7 +87,7 @@ authorize Edge Functions, HTTP routes or an Inbox application in P1.
 - P2 or later implementation
 - Supabase or Vercel project link/deployment
 - storage activation
-- external connectors, GitHub mutation, Airtable, Notion, Miro, Buzz,
+- external connectors, GitHub mutation, Airtable, Notion, Miro, Buzz, MCP,
   remote MCP, Grok, connector writes or projection
 - production promotion
 
@@ -111,6 +121,9 @@ Phase 2C service implementation is not yet authorized.
 - Founder browser identity, Cursor identity and service identity are distinct
   Actor/binding classes. Codex/reviewer and any future Grok Bot identities are
   likewise distinct. They are revocable and are not interchangeable.
+- Cursor authority is limited to packet-scoped candidate metadata and
+  RunReceipt writes. Cursor may not perform GitHub mutation, connector writes,
+  deployment, or human approve/reject.
 - A caller-supplied `actor_id`, authority snapshot or Bot name grants no
   authority. The server must resolve the current ActorBinding, packet
   capability, capability activation, target version and required approval
@@ -162,6 +175,9 @@ termination condition, authorizes zero Phase 2C migrations and keeps
   Phase 2B.1 mutation and silent P1A/P2 activation.
 - Existing Phase 2A and Phase 2B checkers remain unchanged and must still
   pass.
+- `.github/workflows/phase2c-governance.yml` runs those static checks when
+  this ADR, the threat model, status documents, the proposal, the tests or
+  the workflow itself change. It does not replay SQL.
 
 ## Revisit
 

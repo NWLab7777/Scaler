@@ -19,7 +19,7 @@ open.
 | Actor class | Channel | Authority |
 |---|---|---|
 | founder | browser session to a future Inbox/API | human approval only, after server-side binding resolution |
-| Cursor | agent/service credential to a future API | packet-scoped candidate, edit-in-scope and receipt writes |
+| Cursor | agent/service credential to a future API | packet-scoped candidate metadata and RunReceipt writes only; no GitHub mutation, connector write, deployment, or human approve/reject |
 | Codex/reviewer | later read or review client | no approval; no production promotion |
 | service adapter | future backend credential | single declared scope; never interactive founder identity |
 | Grok Bot | later remote MCP, not authorized now | no authority in P1; if later approved, read/candidate only |
@@ -55,7 +55,9 @@ Required controls:
 - Distinct Actor kinds: `human`, `agent`, `service`.
 - Distinct bindings, audiences and allowed methods.
 - Human bindings cannot be used by AI or service callers.
-- Agent bindings cannot call `record_human_decision`.
+- Cursor/agent bindings may write packet-scoped candidate metadata and
+  RunReceipts only. They cannot mutate GitHub, write connectors, deploy, or
+  call `record_human_decision` / approve / reject.
 - Service bindings cannot become interactive founder sessions.
 - Revocation of one binding does not rewrite history; it only ends future use.
 
@@ -151,6 +153,24 @@ Required invariant for later implementation:
 - The race is decided by a transactional unique constraint or equivalent
   compare-and-set, not by UI locking alone.
 - `completed` run status still does not imply a decision.
+
+## get_task_status lineage summary
+
+`get_task_status` is one of the seven named service ports. It is not an
+eighth port and does not add mutation, connector, GitHub or deployment
+authority.
+
+When later implemented, it returns a read-only lineage summary for one task:
+
+- the task's current `ContextPacket` identity
+- the `RunReceipt` chain
+- `ApprovalRequest` / `ApprovalDecision` state
+- whether that lineage is `stale` or `current`
+
+It does not create, mutate, approve or reject records. Cursor may read that
+summary only through the same packet-scoped credential rules as other read
+ports; it still cannot approve, reject, mutate GitHub, write connectors or
+deploy.
 
 ## Stale ContextPacket
 
@@ -269,6 +289,6 @@ No provider is selected. No compatibility spike is authorized.
 ## Out of scope
 
 Deployment, Vercel, storage activation, external connectors, GitHub mutation,
-Airtable, Notion, Miro, Buzz, remote MCP, Grok live connection, connector
-writes, projection and production promotion are later gates with their own
-authorizations. This threat model does not open them.
+Airtable, Notion, Miro, Buzz, generic MCP, remote MCP, Grok live connection,
+connector writes, projection and production promotion are later gates with
+their own authorizations. This threat model does not open them.

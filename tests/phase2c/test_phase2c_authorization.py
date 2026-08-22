@@ -23,6 +23,12 @@ CURRENT_STATE = ROOT / "docs/dev-scaler/CURRENT_STATE.md"
 OPEN_DECISIONS = ROOT / "docs/dev-scaler/OPEN_DECISIONS.md"
 
 PROPOSAL_BASELINE = "2cacb79675fb0b85a702ff1d59bb38cce025c65c"
+PHASE2C_AUTHORIZATION_ID = "neokai-phase2c-service-proposal"
+PHASE2C_PHASE = "2C-Service"
+PHASE2C_TERMINATION = (
+    "does not supersede Phase 2B-Core until an approved, "
+    "executable Phase 2C authorization exists"
+)
 PHASE2B_MIGRATION_SHA256 = (
     "c6a78c4dd613b8159e3fb9925762c1ecf07fa6bd2610b20c9631087a2d2a6247"
 )
@@ -30,8 +36,21 @@ PHASE2B_AUTHORIZATION_SHA256 = (
     "aab2fd749e237f685e753fe2ca263124f04c1c7fffae7985b47facec82c1f733"
 )
 PHASE2B_AUTHORIZATION_ID = "neokai-phase2b-core-bootstrap"
+PHASE2B_CONTRACT = "neokai/authorizations/phase2b-core.json"
+PHASE2B_BASE_COMMIT = "59dfce1d2c3fdaf95bc73f15df2d4d3a1600e32e"
 PHASE2B_TERMINATION = "superseded by an approved Phase 2C authorization"
 EXPECTED_LEGACY_COUNT = 66
+SHA256_RE = re.compile(r"[0-9a-f]{64}")
+
+EXPECTED_SERVICE_PORTS = [
+    "create_mission",
+    "issue_context_packet",
+    "get_context_packet",
+    "append_run_receipt",
+    "create_approval_request",
+    "record_human_decision",
+    "get_task_status",
+]
 
 REQUIRED_PROHIBITIONS = (
     "database_service_port_implementation",
@@ -48,6 +67,7 @@ REQUIRED_PROHIBITIONS = (
     "notion_access",
     "miro_access",
     "buzz",
+    "mcp",
     "remote_mcp",
     "grok",
     "connector_writes",
@@ -88,20 +108,41 @@ def active_sql_files() -> list[pathlib.Path]:
     return sorted(ACTIVE_ROOT.glob("*.sql"))
 
 
-def future_migration_is_executable(entry: dict) -> bool:
+def future_migration_path_lacks_exact_sha256(entry: dict) -> bool:
     path = entry.get("path")
     digest = entry.get("sha256")
-    executable = entry.get("executable")
-    if executable is True:
-        return True
-    if isinstance(path, str) and path and not (
-        isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{64}", digest)
-    ):
-        return True
-    return False
+    if not (isinstance(path, str) and path):
+        return False
+    return not (isinstance(digest, str) and SHA256_RE.fullmatch(digest))
+
+
+def reject_root_supabase_paths(authorization: dict) -> None:
+    for entry in authorization.get("authorized_migrations") or []:
+        path = str(entry.get("path", ""))
+        expect(
+            not path.startswith("supabase/migrations/"),
+            "root supabase/ entered the NeoKAI active path",
+        )
+        expect(
+            path.startswith("neokai/supabase/migrations/"),
+            "authorized path is not under the active NeoKAI root",
+        )
 
 
 def validate_phase2c_proposal(authorization: dict) -> None:
+    reject_root_supabase_paths(authorization)
+    expect(
+        authorization.get("schema_version") == 1,
+        "P1 schema_version drifted",
+    )
+    expect(
+        authorization.get("authorization_id") == PHASE2C_AUTHORIZATION_ID,
+        "P1 authorization_id drifted",
+    )
+    expect(
+        authorization.get("phase") == PHASE2C_PHASE,
+        "P1 phase drifted",
+    )
     expect(
         authorization.get("authorization_class") == "draft_governance_proposal",
         "P1 authorization is not a draft governance proposal",
@@ -156,6 +197,18 @@ def validate_phase2c_proposal(authorization: dict) -> None:
     successor = authorization.get("successor_of")
     expect(isinstance(successor, dict), "P1 successor relationship is missing")
     expect(
+        successor.get("contract") == PHASE2B_CONTRACT,
+        "P1 successor contract drifted",
+    )
+    expect(
+        successor.get("authorization_id") == PHASE2B_AUTHORIZATION_ID,
+        "P1 successor authorization_id drifted",
+    )
+    expect(
+        successor.get("base_commit") == PHASE2B_BASE_COMMIT,
+        "P1 successor base commit drifted",
+    )
+    expect(
         successor.get("predecessor_remains_active") is True,
         "P1 marked Phase 2B-Core inactive",
     )
@@ -163,10 +216,16 @@ def validate_phase2c_proposal(authorization: dict) -> None:
         successor.get("termination_condition") == PHASE2B_TERMINATION,
         "P1 rewrote the Phase 2B termination condition",
     )
+    expect(
+        authorization.get("termination_condition") == PHASE2C_TERMINATION,
+        "P1 termination condition drifted",
+    )
     prohibited = authorization.get("prohibited_scope")
     expect(isinstance(prohibited, list), "P1 prohibited scope is missing")
     missing = [item for item in REQUIRED_PROHIBITIONS if item not in prohibited]
     expect(not missing, f"P1 prohibited scope is missing {missing}")
+    expect("mcp" in prohibited, "generic MCP prohibition missing")
+    expect("remote_mcp" in prohibited, "remote_mcp prohibition missing")
     for item in (
         "ai_approval",
         "ai_rejection",
@@ -179,18 +238,30 @@ def validate_phase2c_proposal(authorization: dict) -> None:
     expect(freeze.get("required_stage") == "P2", "future freeze stage is not P2")
     expect(freeze.get("requires_separate_approval") is True, "P2 approval not required")
     expect(
+        freeze.get("requires_reviewed_base_sha") is True,
+        "reviewed base SHA is not required",
+    )
+    expect(
         freeze.get("requires_exact_path_and_sha256") is True,
         "exact path/digest freeze is not required",
     )
     expect(
-        not future_migration_is_executable(freeze),
-        "a future migration path without exact approved SHA-256 became executable",
+        not future_migration_path_lacks_exact_sha256(freeze),
+        "a future migration path without exact approved SHA-256 is present",
     )
     expect(freeze.get("path") is None, "P1 froze a migration path")
     expect(freeze.get("sha256") is None, "P1 froze a migration digest")
     expect(freeze.get("executable") is False, "future freeze is executable")
     proposed = authorization.get("proposed_boundary")
     expect(isinstance(proposed, dict), "proposed boundary is missing")
+    expect(
+        proposed.get("service_ports") == EXPECTED_SERVICE_PORTS,
+        "service port set drifted",
+    )
+    expect(
+        len(proposed.get("service_ports") or []) == 7,
+        "extra service port added",
+    )
     expect(
         proposed.get("implementation_status") == "not_authorized",
         "proposed boundary claims implementation",
@@ -203,16 +274,6 @@ def validate_phase2c_proposal(authorization: dict) -> None:
         authorization.get("legacy_migration_root") == "supabase/migrations",
         "P1 lost the legacy root identifier",
     )
-    for entry in authorization.get("authorized_migrations") or []:
-        path = entry.get("path", "")
-        expect(
-            not str(path).startswith("supabase/migrations/"),
-            "root supabase/ entered the NeoKAI active path",
-        )
-        expect(
-            str(path).startswith("neokai/supabase/migrations/"),
-            "authorized path is not under the active NeoKAI root",
-        )
 
 
 def validate_phase2b_unchanged(authorization: dict) -> None:
@@ -286,32 +347,90 @@ def validate_documentation() -> None:
     adr = ADR_0007.read_text(encoding="utf-8")
     threat = THREAT_MODEL.read_text(encoding="utf-8")
     expect("proposed" in adr, "ADR-0007 is not marked proposed")
-    expect("accepted" not in adr.lower().split("status:", 1)[-1][:80].lower() or
-           "- Status: `proposed`" in adr,
-           "ADR-0007 status is not proposed")
-    expect("- Status: `proposed`" in adr, "ADR-0007 status header is not proposed")
+    expect(
+        "- Status: `proposed`" in adr,
+        "ADR-0007 status header is not proposed",
+    )
     expect("not yet authorized" in adr, "ADR-0007 missing implementation denial")
     expect("P1A" in adr and "G1" in adr, "ADR-0007 missing P1A/G1 gate language")
+    expect(
+        "packet-scoped candidate metadata" in adr,
+        "ADR-0007 missing Cursor packet-scoped authority limit",
+    )
+    expect(
+        "GitHub mutation" in adr and "connector" in adr and "deploy" in adr.lower(),
+        "ADR-0007 missing Cursor GitHub/connector/deployment denial",
+    )
+    expect(
+        "human approve" in adr.lower() or "approve/reject" in adr.lower(),
+        "ADR-0007 missing Cursor approve/reject denial",
+    )
+    expect("get_task_status" in adr, "ADR-0007 missing get_task_status")
+    expect(
+        "read-only lineage" in adr.lower() or "lineage summary" in adr.lower(),
+        "ADR-0007 missing get_task_status lineage summary",
+    )
+    expect("stale" in adr.lower() and "current" in adr.lower(),
+           "ADR-0007 missing stale/current lineage language")
     expect("OAuth provider" in threat, "threat model missing P1A OAuth deferral")
-    expect("exactly one terminal" in threat.lower() or
-           "Exactly one terminal" in threat,
-           "threat model missing concurrent-decision invariant")
+    expect(
+        "Exactly one terminal" in threat,
+        "threat model missing concurrent-decision invariant",
+    )
+    expect(
+        "packet-scoped candidate metadata" in threat,
+        "threat model missing Cursor packet-scoped authority limit",
+    )
+    expect(
+        "get_task_status" in threat
+        and ("read-only lineage" in threat.lower() or "lineage summary" in threat.lower()),
+        "threat model missing get_task_status lineage summary",
+    )
     expect(PROPOSAL_BASELINE in current_state, "CURRENT_STATE missing base SHA")
     expect("proposed" in current_state.lower(), "CURRENT_STATE missing proposed P1")
-    expect("not_started" in current_state or "NOT_STARTED" in current_state,
-           "CURRENT_STATE missing Phase 2C not_started")
-    expect("P1A" in current_state, "CURRENT_STATE missing P1A next gate")
     expect(
-        "historical" in current_state
-        and "2cacb79675fb0b85a702ff1d59bb38cce025c65c" in current_state,
-        "CURRENT_STATE still presents a pre-merge review branch as current main",
+        "not_started" in current_state or "NOT_STARTED" in current_state,
+        "CURRENT_STATE missing Phase 2C not_started",
     )
-    expect("historical" in current_state or "merged" in current_state.lower()
-           or "PR #4" in current_state,
-           "CURRENT_STATE missing PR merge record")
+    expect("P1A" in current_state, "CURRENT_STATE missing P1A next gate")
+    expect("PR #4" in current_state, "CURRENT_STATE missing PR #4 merge record")
+    expect(
+        "predecessor" in current_state.lower() or "review baseline" in current_state,
+        "CURRENT_STATE missing predecessor/review baseline wording",
+    )
+    expect(
+        f'current_main: "{PROPOSAL_BASELINE}"' not in current_state,
+        "CURRENT_STATE still claims the P1 predecessor SHA as current_main",
+    )
+    expect(
+        f"현재 `main`: `{PROPOSAL_BASELINE}`" not in current_state,
+        "CURRENT_STATE still labels the P1 predecessor SHA as current main",
+    )
+    expect(
+        f"현재 `main`은 `{PROPOSAL_BASELINE}`" not in current_state,
+        "CURRENT_STATE still asserts the P1 predecessor SHA is current main",
+    )
     expect("DS-D019" in open_decisions, "OPEN_DECISIONS missing DS-D019")
     expect("proposed" in open_decisions, "OPEN_DECISIONS missing proposed status")
+    expect("## 제안된 결정" in open_decisions, "OPEN_DECISIONS missing proposed section")
+    confirmed_section = open_decisions.split("## 확정된 결정", 1)[1].split("## ", 1)[0]
+    expect(
+        "DS-D019" not in confirmed_section,
+        "DS-D019 is still listed among confirmed decisions",
+    )
+    expect("DS-D020" in open_decisions, "OPEN_DECISIONS missing DS-D020")
+    d020_line = next(
+        line for line in open_decisions.splitlines() if "DS-D020" in line
+    )
+    expect(
+        "deferred" in d020_line,
+        "DS-D020 is no longer deferred",
+    )
     expect("P1A" in open_decisions, "OPEN_DECISIONS missing P1A gate")
+    expect(
+        f"현재 `main`: `{PROPOSAL_BASELINE}`" not in open_decisions,
+        "OPEN_DECISIONS still labels the P1 predecessor SHA as current main",
+    )
     for source, relative in DOC_LINKS:
         target = (source.parent / relative).resolve()
         expect(target.is_file(), f"broken documentation link {relative} from {source}")
@@ -340,6 +459,21 @@ def main() -> int:
     validate_documentation()
 
     cases = [
+        (
+            "schema-version",
+            lambda auth: auth.__setitem__("schema_version", 2),
+            "schema_version drifted",
+        ),
+        (
+            "authorization-id",
+            lambda auth: auth.__setitem__("authorization_id", "other"),
+            "authorization_id drifted",
+        ),
+        (
+            "phase",
+            lambda auth: auth.__setitem__("phase", "2C-Implemented"),
+            "phase drifted",
+        ),
         (
             "executable",
             lambda auth: auth.__setitem__("executable", True),
@@ -384,6 +518,14 @@ def main() -> int:
             "prohibited scope is missing",
         ),
         (
+            "generic-mcp-removed",
+            lambda auth: auth.__setitem__(
+                "prohibited_scope",
+                [item for item in auth["prohibited_scope"] if item != "mcp"],
+            ),
+            "missing ['mcp']",
+        ),
+        (
             "root-supabase-path",
             lambda auth: (
                 auth.__setitem__("authorized_migration_count", 1),
@@ -392,7 +534,14 @@ def main() -> int:
                     [{"path": "supabase/migrations/unauthorized.sql", "sha256": "0" * 64}],
                 ),
             ),
-            "migration count is not zero",
+            "root supabase/ entered the NeoKAI active path",
+        ),
+        (
+            "reviewed-base-sha-not-required",
+            lambda auth: auth["future_migration_freeze"].__setitem__(
+                "requires_reviewed_base_sha", False
+            ),
+            "reviewed base SHA is not required",
         ),
         (
             "future-path-without-digest",
@@ -400,10 +549,28 @@ def main() -> int:
                 {
                     "path": "neokai/supabase/migrations/future.sql",
                     "sha256": None,
-                    "executable": True,
                 }
             ),
             "without exact approved SHA-256",
+        ),
+        (
+            "future-executable-flag",
+            lambda auth: auth["future_migration_freeze"].__setitem__(
+                "executable", True
+            ),
+            "future freeze is executable",
+        ),
+        (
+            "extra-service-port",
+            lambda auth: auth["proposed_boundary"]["service_ports"].append(
+                "eighth_port"
+            ),
+            "service port set drifted",
+        ),
+        (
+            "termination-condition",
+            lambda auth: auth.__setitem__("termination_condition", "superseded"),
+            "termination condition drifted",
         ),
         (
             "phase2b-terminated",

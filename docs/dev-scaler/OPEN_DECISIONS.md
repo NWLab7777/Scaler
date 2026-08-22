@@ -3,7 +3,7 @@
 ## 상태
 
 - 기준일: 2026-08-22 UTC
-- 현재 `main`: `2cacb79675fb0b85a702ff1d59bb38cce025c65c`
+- P1 predecessor / review baseline: `2cacb79675fb0b85a702ff1d59bb38cce025c65c` (merged PR #4). 이 SHA를 병합 이후의 현재 `main`으로 고정하지 않는다.
 - Phase 1 핵심 결정: `approved`
 - Phase 2A/2B.1 로컬 기준선: `implemented_locally_not_deployed`
 - Phase 2C P1 거버넌스: `proposed` ([ADR-0007](../adr/0007-phase2c-service-and-inbox.md))
@@ -33,7 +33,6 @@
 | DS-D016 | legacy migration을 불변 보존하고 selective NeoKAI baseline 생성 | `approved` | 전체 replay는 격리 분석/CI만 |
 | DS-D017 | 첫 baseline을 최소 control-plane 계약으로 제한 | `approved` | [ADR-0002](../adr/0002-implementation-baseline.md) |
 | DS-D017A | 넓은 governance 모듈은 향후 확장 후보로 보존 | `deferred` | [LEGACY_REUSE_MAP](LEGACY_REUSE_MAP.md) |
-| DS-D019 | Phase 2C service/API/Inbox 경계를 거버넌스 산출물로만 제안 | `proposed` | [ADR-0007](../adr/0007-phase2c-service-and-inbox.md), [threat model](PHASE2C_THREAT_MODEL.md). 구현·배포·P1A·P2 미승인 |
 | DS-D020 | founder/agent OAuth compatibility 경계 | `deferred` | P1A만 실행 가능한 호환성 결정. P1에서 provider를 고르지 않음 |
 
 ### DS-D001A 패키지 근거
@@ -97,6 +96,14 @@ cherry-picked Phase 0 commits:
 - critical: founder의 명시적 `single_human_exception`, 변경 전 요약/hash, backup·restore/보상 증거와 사후 receipt
 - 미래 공동창업자 또는 적격 인간이 등록되면 `multi_human`으로 전환하고 critical 작업에 두 인간 승인을 요구
 - AI와 founder의 두 번째 세션은 제2의 인간으로 인정하지 않음
+
+## 제안된 결정
+
+아래 행은 확정된 결정이 아니다. P1 governance 제안의 일부이며, 인간 승인 전까지 실행 권한으로 읽지 않는다.
+
+| ID | 결정 | 상태 | 상세 |
+|---|---|---|---|
+| DS-D019 | Phase 2C service/API/Inbox 경계를 거버넌스 산출물로만 제안 | `proposed` | [ADR-0007](../adr/0007-phase2c-service-and-inbox.md), [threat model](PHASE2C_THREAT_MODEL.md). 정확히 7개 포트. 범용 MCP(`mcp`)와 `remote_mcp` 금지. 구현·배포·P1A·P2 미승인 |
 
 ## 연기된 결정
 

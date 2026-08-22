@@ -68,6 +68,7 @@
     "notion_access",
     "miro_access",
     "buzz",
+    "mcp",
     "remote_mcp",
     "grok",
     "connector_writes",

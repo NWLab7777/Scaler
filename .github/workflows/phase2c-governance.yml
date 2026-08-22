@@ -1,0 +1,51 @@
+name: Phase 2C Governance
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/phase2c-governance.yml"
+      - "docs/adr/0007-phase2c-service-and-inbox.md"
+      - "docs/dev-scaler/PHASE2C_THREAT_MODEL.md"
+      - "docs/dev-scaler/CURRENT_STATE.md"
+      - "docs/dev-scaler/OPEN_DECISIONS.md"
+      - "neokai/authorizations/phase2c-service.json"
+      - "tests/phase2c/**"
+  push:
+    paths:
+      - ".github/workflows/phase2c-governance.yml"
+      - "docs/adr/0007-phase2c-service-and-inbox.md"
+      - "docs/dev-scaler/PHASE2C_THREAT_MODEL.md"
+      - "docs/dev-scaler/CURRENT_STATE.md"
+      - "docs/dev-scaler/OPEN_DECISIONS.md"
+      - "neokai/authorizations/phase2c-service.json"
+      - "tests/phase2c/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phase2c-governance-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  governance:
+    name: Phase 2C proposal and predecessor contracts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out full lineage
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          show-progress: false
+
+      - name: Run Phase 2C and predecessor static contracts
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tests/phase2c/test_phase2c_authorization.py
+          python3 scripts/generate_phase2a_legacy_lineage.py --check
+          python3 scripts/check_phase2a_legacy_isolation.py
+          python3 scripts/check_phase2b_core_contract.py
+          tests/phase2b/test_successor_authorization.py
