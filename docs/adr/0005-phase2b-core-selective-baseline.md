@@ -84,6 +84,8 @@ SHA-256을 별도 Git record로 고정한다.
 - ApprovalDecision은 human Actor만 만들 수 있다.
 - disabled/deferred capability는 승인 또는 실행 권한을 만들 수 없다.
 - solo_bootstrap의 critical 승인은 `single_human_exception` 증거를 요구한다.
+- `founder`만 sole solo-bootstrap approver이며 submitted exact approved binding과 verification provenance를 검증한다.
+- request authority snapshot의 founder set, quorum, independent-review, timing, exception과 hash를 decision, authorization, receipt까지 보존한다.
 
 ## Access boundary
 
@@ -101,3 +103,5 @@ migration에서 만들거나 광범위하게 우회시키지 않는다. Phase 2C
   추가 migration 승인이 필요하다.
 - 이번 baseline은 실제 Supabase project 연결이나 배포 준비 완료를
 의미하지 않는다.
+- ADR-0004가 normative authority policy다. 이 ADR은 그 정책을 Phase 2B-Core
+  물리 범위에 적용하며 ADR-0004를 폐기하지 않는다.

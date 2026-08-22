@@ -119,6 +119,11 @@ def main() -> int:
         if trigger_pattern.search(lowered) is None:
             raise AssertionError(f"append-only trigger missing for {table}")
     table_contracts = {
+        "actor_bindings": (
+            "verified_by_actor_id uuid references neokai.actors(id)",
+            "verification_evidence_sha256 text",
+            "verification_method text",
+        ),
         "missions": (
             "created_by_actor_id uuid not null references neokai.actors(id)",
             "bootstrap_evidence_hash text",
@@ -149,8 +154,28 @@ def main() -> int:
             "authority_context jsonb not null",
         ),
         "approval_decisions": (
+            "actor_binding_id uuid not null references neokai.actor_bindings(id)",
+            "actor_binding_verification_evidence_sha256 text not null",
             "context_packet_id uuid not null references neokai.context_packets(id)",
             "context_packet_hash text not null",
+            "authority_mode neokai.authority_mode not null",
+            "single_human_exception_required boolean not null",
+            "authority_snapshot_hash text not null",
+        ),
+        "approval_requests": (
+            "request_version bigint not null",
+            "approved_human_actor_ids uuid[] not null",
+            "required_quorum integer not null",
+            "independent_review_required_before_execution boolean not null",
+            "review_timing text not null",
+            "authority_snapshot_hash text not null",
+        ),
+        "execution_authorizations": (
+            "approval_actor_binding_id uuid not null references neokai.actor_bindings(id)",
+            "binding_verification_evidence_sha256 text not null",
+            "authority_mode neokai.authority_mode not null",
+            "single_human_exception_required boolean not null",
+            "authority_snapshot_hash text not null",
         ),
     }
     for table, required_contracts in table_contracts.items():
@@ -175,14 +200,56 @@ def main() -> int:
         "context packet authoritative source state is stale",
         "context packet authoritative approval state is stale",
         "approval request packet and target missions differ",
-        "approved bootstrap state requires bound human evidence",
+        "approved bootstrap state requires approved founder evidence",
         "source_revision_proposal_hash",
         "state_event_proposal_hash",
-        "run_receipts_z_authorization",
+        "run_receipts_a_authorization",
+        "only the approved founder may create an approval decision",
+        "submitted human binding is not active and verified",
+        "approval request authority snapshot mismatch",
+        "approval decision authority lineage mismatch",
+        "execution authorization authority lineage mismatch",
+        "run receipt submitted authority context mismatch",
     ):
         if required_contract not in lowered:
             raise AssertionError(
                 f"Phase 2B.1 closure contract missing: {required_contract}"
+            )
+
+    acceptance_sql = (
+        ROOT / "tests/phase2b/core_acceptance.sql"
+    ).read_text(encoding="utf-8").lower()
+    for adversarial_case in (
+        "non-founder human approval",
+        "approved bootstrap requires designated founder",
+        "candidate founder governance approval",
+        "rejected founder governance approval",
+        "deferred founder governance approval",
+        "retracted founder governance approval",
+        "superseded founder governance approval",
+        "approved binding without verification provenance",
+        "candidate actor binding approval",
+        "retracted actor binding approval",
+        "expired actor binding approval",
+        "mismatched actor binding approval",
+        "altered approved human actor set",
+        "altered required quorum",
+        "altered independent review requirement",
+        "altered review timing",
+        "altered authority snapshot hash",
+        "execution authorization authority snapshot mismatch",
+        "execution authorization approval binding mismatch",
+        "execution authorization binding evidence mismatch",
+        "execution authorization exception lineage mismatch",
+        "run receipt authority snapshot mismatch",
+        "run receipt approval binding mismatch",
+        "run receipt binding evidence mismatch",
+        "run receipt exception lineage mismatch",
+        "critical authorization receipt exception propagation",
+    ):
+        if adversarial_case not in acceptance_sql:
+            raise AssertionError(
+                f"authority adversarial case missing: {adversarial_case}"
             )
 
     print(

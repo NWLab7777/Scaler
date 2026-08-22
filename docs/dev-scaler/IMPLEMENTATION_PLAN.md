@@ -5,12 +5,12 @@
 - Phase 0 discovery: `completed`
 - Phase 1 architecture decisions: `architecture_approved`
 - Phase 2A legacy isolation: `completed`
-- Phase 2B selective baseline: `not_authorized`
+- Phase 2B.1 core baseline: `implemented_locally_not_deployed`
 - NeoKAI 배포: `not_authorized`
 - runtime 구현: `not_started`
-- 다음 gate: Phase 2B selective baseline 구현에 대한 별도 인간 승인
+- 다음 gate: Phase 2B.1 독립 검토, PostgreSQL 16/17 replay와 schema fingerprint 확정
 - Git 기준: `origin/ai-development@5a4a630043213b114be50d4153038799edaa9529`
-- 통합 브랜치: `cursor/neokai-dev-scaler-6e38`
+- 통합 브랜치: `cursor/neokai-phase2b-core-6e38`
 
 ## 목표 수직 슬라이스
 
@@ -98,7 +98,7 @@ Phase 2A 완료는 Phase 2B, 원격 Supabase 연결 또는 배포를 승인하�
 
 ## Phase 2B — 깨끗한 NeoKAI baseline
 
-첫 baseline 엔터티:
+Phase 2B.1에서 구현된 core 엔터티:
 
 - Actor와 ActorBinding
 - Mission
@@ -106,9 +106,9 @@ Phase 2A 완료는 Phase 2B, 원격 Supabase 연결 또는 배포를 승인하�
 - ContextPacket
 - RunReceipt
 - ApprovalRequest와 ApprovalDecision
-- ConnectorBinding
-- ProjectionBinding
-- SyncRun과 SyncConflict
+- ExecutionAuthorization
+
+ConnectorBinding, ProjectionBinding, SyncRun과 SyncConflict는 Phase 2B-Integration으로 연기됐다.
 
 DDL 세부 이름은 구현 시 결정하지만 다음 계약은 고정한다.
 
@@ -120,6 +120,8 @@ DDL 세부 이름은 구현 시 결정하지만 다음 계약은 고정한다.
 - 모든 실행의 start/end receipt
 - 실행 완료와 governance 상태 분리
 - idempotency key, expected version과 content hash
+- `founder` 단독 approver set, quorum 1과 불변 authority snapshot hash
+- 검증된 exact ActorBinding과 binding evidence lineage
 
 제외:
 

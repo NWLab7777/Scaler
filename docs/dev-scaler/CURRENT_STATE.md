@@ -3,12 +3,12 @@
 ## 문서 상태
 
 - 관찰 기준: 2026-08-22 UTC
-- 완료 단계: `PHASE_2A_LEGACY_ISOLATION`
+- 완료 단계: `PHASE_2B1_CORE_LOCAL_IMPLEMENTATION`
 - governance status: `approved` (ADR 핵심 경계)
 - Phase 2A 실행: `completed`
-- Phase 2B 실행: `not_authorized`
+- Phase 2B.1 실행: `implemented_locally_not_deployed`
 - NeoKAI 배포: `not_authorized`
-- 기본 브랜치 기준 커밋: `e7ebbec7430cd2bc10154d9b09fc21a289637d85`
+- 기본 브랜치 기준 커밋: `bee882c3722b3640370cb7293d772f72bd1c9223`
 - Phase 2A 검증 기준: `59dfce1d2c3fdaf95bc73f15df2d4d3a1600e32e`
 - 기존 구현 기준: `origin/ai-development@5a4a630043213b114be50d4153038799edaa9529`
 - 통합 브랜치: `cursor/neokai-dev-scaler-6e38`
@@ -33,11 +33,11 @@ airtable_registry_tables:
   edges: "tbl8WeiwbhStpXTDi"
   shared_names: "tblWd8n41Ef5iCPjS"
 deployment_target_for_remote_mcp: "UNKNOWN"
-completed_phase: "PHASE_2A_LEGACY_ISOLATION"
+completed_phase: "PHASE_2B1_CORE_LOCAL_IMPLEMENTATION"
 phase2a_execution_status: "COMPLETED"
 phase2a_validated_ref: "59dfce1d2c3fdaf95bc73f15df2d4d3a1600e32e"
-next_phase_requires_approval: "PHASE_2B_SELECTIVE_BASELINE"
-phase2b_execution_status: "NOT_AUTHORIZED"
+next_phase_requires_approval: "PHASE_2B1_INDEPENDENT_REVIEW_AND_REPLAY"
+phase2b_execution_status: "IMPLEMENTED_LOCALLY_NOT_DEPLOYED"
 neokai_deployment_status: "NOT_AUTHORIZED"
 ```
 
@@ -68,7 +68,9 @@ neokai_deployment_status: "NOT_AUTHORIZED"
 | connector 레코드·페이지·보드·런타임에는 쓰지 않았다 | `observed` | Phase 0 실행 기록 |
 | Phase 2A에서 66개 legacy migration의 SHA-256 lineage와 격리 경로를 고정했다 | `validated` | lineage manifest, static/negative 검사 |
 | 격리 replay는 PostgreSQL 16과 17에서 66 migrations, seeds 0으로 통과했다 | `validated` | GitHub Actions run `32480285584` |
-| NeoKAI active migration은 0개이며 Phase 2B DDL은 시작하지 않았다 | `validated` | Phase 2A checker와 CI |
+| NeoKAI active migration은 Phase 2B.1 core SQL 정확히 1개이며 root legacy 66개는 변경하지 않았다 | `observed` | local worktree와 successor authorization |
+| `founder`만 solo bootstrap 승인자이며 request snapshot과 binding provenance가 decision, authorization, receipt까지 이어진다 | `implemented_locally` | Phase 2B.1 migration과 acceptance SQL |
+| 이 baseline은 원격 Supabase에 연결·배포되지 않았다 | `observed` | authorization flags와 실행 범위 |
 
 ## Inferred
 
@@ -139,14 +141,14 @@ Phase 0 문서                    completed
 Phase 1 아키텍처 ADR             approved
 Git 기준선 통합                 completed
 Phase 2A legacy 격리             completed
-Selective DB baseline           not_started
+Selective DB baseline           implemented_locally_not_deployed
 기존 Vernier 원장                implemented_on_ai_development
 기존 원격 MCP                   implemented_on_ai_development
 기존 Notion collector           implemented_on_ai_development
-NeoKAI 권한 논리 계약            approved_not_implemented
-Mission                        not_started
-ContextPacket                   not_started
-통합 RunReceipt                 not_started
+NeoKAI 권한 저장 계약            implemented_locally_not_deployed
+Mission                        implemented_locally
+ContextPacket                   implemented_locally
+통합 RunReceipt                 implemented_locally
 NeoKAI MCP 도구 계약            not_started
 외부 connector adapter          not_started
 NeoKAI 전용 원격 배포           not_started

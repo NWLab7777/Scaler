@@ -7,9 +7,9 @@ NeoKAI Dev Scaler는 한 명의 창업자와 AI agent 팀이 개발 맥락, 출�
 - Phase 0 discovery: 완료
 - Phase 1 architecture/ADR: `architecture_approved`
 - Phase 2A legacy 격리: `completed`
-- Phase 2B selective baseline: `not_authorized`
+- Phase 2B.1 core baseline: `implemented_locally_not_deployed`
 - NeoKAI 배포: `not_authorized`
-- NeoKAI runtime/schema: 미구현
+- NeoKAI core schema: 로컬 구현, 미배포; service runtime: 미구현
 - 외부 Airtable·Notion·Miro connector 및 Grok 원격 MCP: 연기
 - 기존 Vernier 환경: 동결, NeoKAI용 재사용 금지
 
@@ -20,7 +20,8 @@ NeoKAI Dev Scaler는 한 명의 창업자와 AI agent 팀이 개발 맥락, 출�
 - 새 NeoKAI Supabase/PostgreSQL 환경을 별도로 만든다.
 - legacy migration은 불변 evidence로 보존하고 active migration path에서 격리한다.
 - 검토된 계약만 새 selective baseline으로 다시 구현한다.
-- 첫 baseline은 Actor, Mission, Source/SourceRevision, ContextPacket, RunReceipt, ApprovalRequest, ConnectorBinding, ProjectionBinding과 SyncRun으로 제한한다.
+- 첫 core baseline은 Actor/ActorBinding, Mission, Source/SourceRevision, ContextPacket, RunReceipt, ApprovalRequest/ApprovalDecision과 ExecutionAuthorization으로 제한한다.
+- ConnectorBinding, ProjectionBinding, SyncRun/SyncConflict는 Phase 2B-Integration으로 연기하며 현재 migration에 포함하지 않는다.
 - 평가·holdout·복구·Dreaming 등 넓은 governance 기능은 `deferred` 확장 후보로 남긴다.
 - 내부 Actor ID가 기준이며 Supabase, GitHub와 agent identity는 교체 가능한 binding이다.
 - AI는 승인·거절·공식 승격·provenance 삭제를 수행할 수 없다.
@@ -43,7 +44,7 @@ NeoKAI Dev Scaler는 한 명의 창업자와 AI agent 팀이 개발 맥락, 출�
 Phase 2A legacy 격리와 lineage manifest는 완료됐습니다. 다음 단계는 서로
 독립적으로 승인해야 합니다.
 
-1. Phase 2B selective baseline 구현 범위
+1. Phase 2B.1 core baseline의 독립 검토와 schema fingerprint 확정
 2. 새 Supabase 프로젝트 생성·연결 시점
 3. 외부 connector와 remote MCP를 계속 제외한다는 경계
 

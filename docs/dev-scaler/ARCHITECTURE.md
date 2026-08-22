@@ -3,9 +3,9 @@
 ## 상태
 
 - 핵심 경계: `approved`
-- 구현 상태: Phase 2A legacy 격리 `implemented`; runtime baseline `not_implemented`
+- 구현 상태: Phase 2A legacy 격리 `implemented`; Phase 2B.1 core `implemented_locally_not_deployed`
 - 외부 connector와 원격 MCP 배포: `deferred`
-- 기준 ADR: [0001](../adr/0001-dev-scaler-boundary.md), [0002](../adr/0002-implementation-baseline.md)
+- 기준 ADR: [0001](../adr/0001-dev-scaler-boundary.md), [0002](../adr/0002-implementation-baseline.md), [0003](../adr/0003-ledger-and-status-model.md), [0004](../adr/0004-single-founder-authority.md), [0005](../adr/0005-phase2b-core-selective-baseline.md), [0006](../adr/0006-phase2b1-core-contract-closure.md)
 
 ## 시스템 경계
 
@@ -33,7 +33,7 @@ Dev Scaler는 NeoKAI 제품의 control plane이 아니다. NeoKAI 제품은 Dev 
 
 ### Ledger
 
-새 NeoKAI Supabase/PostgreSQL 프로젝트의 기준 원장이다. 첫 baseline은 Actor, Mission, Source/SourceRevision, ContextPacket, RunReceipt, ApprovalRequest, ConnectorBinding, ProjectionBinding과 SyncRun만 포함한다.
+새 NeoKAI Supabase/PostgreSQL 프로젝트의 기준 원장이다. 현재 단일 core migration은 Actor/ActorBinding, Mission, Source/SourceRevision, ContextPacket, RunReceipt, ApprovalRequest/ApprovalDecision과 ExecutionAuthorization만 포함한다. ConnectorBinding, ProjectionBinding과 SyncRun은 Phase 2B-Integration으로 연기됐다.
 
 ### Context Builder
 
@@ -95,8 +95,9 @@ sequenceDiagram
 2. legacy 경로를 NeoKAI 배포 discovery에서 격리했다.
 3. PostgreSQL 16/17에서 legacy 66개를 seeds 없이 재생했다.
 
-깨끗한 NeoKAI baseline 작성과 NeoKAI bootstrap CI는 별도 승인되는 Phase 2B
-범위이며 이 단계에서는 시작하지 않았다.
+깨끗한 NeoKAI Phase 2B.1 core baseline은 단일 active migration으로 로컬
+구현됐다. root legacy 66개는 계속 replay-only이며 원격 project link·배포,
+Phase 2C service/API와 외부 connector는 승인되지 않았다.
 
 ## 장애 원칙
 

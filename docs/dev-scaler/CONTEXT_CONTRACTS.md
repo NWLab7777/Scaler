@@ -3,11 +3,11 @@
 ## 상태
 
 - governance status: `approved`
-- 구현 상태: `logical_contract_only`
-- schema version: `0.1`
-- 기준 ADR: [0002](../adr/0002-implementation-baseline.md), [0003](../adr/0003-ledger-and-status-model.md)
+- 구현 상태: Phase 2B.1 core `implemented_locally_not_deployed`; integration `deferred`
+- schema version: `phase2b-core-v1`
+- 기준 ADR: [0002](../adr/0002-implementation-baseline.md), [0003](../adr/0003-ledger-and-status-model.md), [0004](../adr/0004-single-founder-authority.md), [0005](../adr/0005-phase2b-core-selective-baseline.md), [0006](../adr/0006-phase2b1-core-contract-closure.md)
 
-이 문서는 첫 baseline의 논리 계약이다. 테이블명과 API schema는 Phase 2에서 수용 테스트와 함께 확정한다.
+이 문서는 Phase 2B.1 core migration의 저장 계약과 이후 연기된 integration 계약을 함께 설명한다.
 
 ## 상태
 
@@ -36,9 +36,9 @@ run_status:
 | ContextPacket | Actor와 작업별 최소 context snapshot |
 | RunReceipt | 한 실행의 시작·checkpoint·종료 증거 |
 | ApprovalRequest / ApprovalDecision | exact target/version에 대한 인간 판단 |
-| ConnectorBinding | 외부 객체와 내부 엔터티 연결 |
-| ProjectionBinding | 내부 기준 정보의 외부 표현 |
-| SyncRun / SyncConflict | import/export 결과, echo, 충돌과 부분 실패 |
+| ConnectorBinding | `deferred` Phase 2B-Integration 외부 객체 연결 |
+| ProjectionBinding | `deferred` Phase 2B-Integration 외부 표현 |
+| SyncRun / SyncConflict | `deferred` Phase 2B-Integration 동기화 결과 |
 
 `Claim`, 평가·holdout·calibration, graph evolution, restore governance와 Dreaming은 `deferred`다.
 
@@ -56,6 +56,11 @@ run_status:
 ```
 
 외부 identity는 Actor row에 직접 넣지 않고 유효 기간과 검증 증거를 가진 binding으로 연결한다.
+
+approved ActorBinding은 verifier Actor ID, verification evidence SHA-256과
+verification method를 고정한다. founder는 solo bootstrap에서 evidence를 가진
+self-verification을 사용할 수 있고, 다른 binding은 approved founder verifier가
+필요하다.
 
 ## Mission
 
@@ -163,8 +168,10 @@ run_status:
     "policy_version": "authority_policy_version",
     "required_quorum": 1,
     "independent_review_required_before_execution": false,
+    "review_timing": "none",
     "single_human_exception_required": false
   },
+  "authority_snapshot_hash": "sha256:...",
   "target": {
     "system": "github",
     "object_id": "file-or-pr",
@@ -186,6 +193,12 @@ run_status:
 critical 요청은 `authority.mode`, 정책 version, 실행 전 quorum, `single_human_exception` event와 독립 검토의 유무·시점을 불변으로 고정한다. 미래 사후 검토는 실행 전 독립 승인이 있었던 것으로 다시 표기할 수 없다. `disabled` 또는 `deferred` capability에는 ApprovalRequest를 만들거나 실행 token을 발급할 수 없다.
 
 ApprovalRequest에는 `single_human_exception_required`를 기록한다. 실제 founder 예외가 승인되면 ApprovalDecision이 `single_human_exception_event_id`를 생성하고, ExecutionAuthorization은 이를 참조·검증하며, 종료 RunReceipt는 같은 ID를 참조한다. 예외가 필요 없는 요청에서는 event ID를 만들지 않는다.
+
+ApprovalDecision은 submitted `actor_binding_id`를 exact match로 검증하고 binding
+verification evidence/method와 request version, approved human set, authority mode,
+policy, quorum, 독립 검토, review timing, exception-required/event 및 `authority_snapshot_hash`를
+ExecutionAuthorization과 RunReceipt `authority_context`까지 동일하게 전달한다.
+어느 단계의 lineage mismatch도 fail closed한다.
 
 ## Binding과 Sync
 

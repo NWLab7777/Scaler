@@ -34,6 +34,12 @@ active migration은 추가하지 않고 기존 Phase 2B-Core migration 하나를
 - ApprovalDecision이 authoritative approval state를 바꾸면 기존 packet은
   stale이 된다. 실행 권한은 해당 decision을 포함해 재발급된 현재 packet에
   결합할 수 있다.
+- approved ActorBinding은 verifier Actor ID, verification evidence SHA-256과
+  method를 보존한다. ApprovalDecision은 submitted binding ID를 exact match로
+  검증하며 다른 최신 binding으로 바꾸지 않는다.
+- solo bootstrap request는 approved founder ID 하나, quorum 1, 실행 전 독립
+  검토 false, 위험별 review timing과 exception 요구를 결정적 authority snapshot
+  hash로 고정한다. 같은 lineage가 authorization과 receipt에 이어져야 한다.
 
 ## Consequences
 
@@ -43,3 +49,5 @@ active migration은 추가하지 않고 기존 Phase 2B-Core migration 하나를
 - 실제 Supabase, 외부 DB, connector, MCP, Buzz 또는 Grok 연결은 포함하지
   않는다.
 - Phase 2C 서비스 API와 권한 port는 별도 승인 전까지 구현하지 않는다.
+- ADR-0005와 이 ADR은 ADR-0004를 폐기하지 않으며 founder authority와 critical
+  evidence 규칙을 더 엄격한 저장 계약으로 닫는다.

@@ -345,6 +345,10 @@ begin
     or new.valid_from <> old.valid_from
     or new.created_at <> old.created_at
     or new.supersedes_binding_id is distinct from old.supersedes_binding_id
+    or new.verified_by_actor_id is distinct from old.verified_by_actor_id
+    or new.verification_evidence_sha256
+      is distinct from old.verification_evidence_sha256
+    or new.verification_method is distinct from old.verification_method
     or new.epistemic_status <> old.epistemic_status then
     raise exception 'actor binding identity is immutable'
       using errcode = '55000';
@@ -397,6 +401,9 @@ create table neokai.actor_bindings (
   valid_until timestamptz,
   epistemic_status neokai.epistemic_status not null default 'observed',
   governance_status neokai.governance_status not null default 'approved',
+  verified_by_actor_id uuid references neokai.actors(id),
+  verification_evidence_sha256 text,
+  verification_method text,
   supersedes_binding_id uuid references neokai.actor_bindings(id),
   created_at timestamptz not null default clock_timestamp(),
   constraint actor_bindings_provider_format check (
@@ -404,6 +411,14 @@ create table neokai.actor_bindings (
   ),
   constraint actor_bindings_subject_hash check (
     external_subject_hash ~ '^[0-9a-f]{64}$'
+  ),
+  constraint actor_bindings_verification_evidence check (
+    verification_evidence_sha256 is null
+    or verification_evidence_sha256 ~ '^[0-9a-f]{64}$'
+  ),
+  constraint actor_bindings_verification_method check (
+    verification_method is null
+    or verification_method ~ '^[a-z][a-z0-9_.:-]{2,63}$'
   ),
   constraint actor_bindings_valid_window check (
     valid_until is null or valid_until > valid_from
@@ -422,6 +437,60 @@ create table neokai.actor_bindings (
   )
 );
 
+create function neokai.validate_actor_binding()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, neokai
+as $$
+declare
+  bound_actor_key text;
+  bound_actor_kind neokai.actor_kind;
+  bound_actor_governance neokai.governance_status;
+  verifier_actor_key text;
+  verifier_kind neokai.actor_kind;
+  verifier_governance neokai.governance_status;
+begin
+  if new.governance_status <> 'approved' then
+    return new;
+  end if;
+  if new.verified_by_actor_id is null
+    or new.verification_evidence_sha256 is null
+    or new.verification_method is null then
+    raise exception 'approved actor binding requires verification provenance'
+      using errcode = '55000';
+  end if;
+  select actor_key, kind, governance_status
+  into bound_actor_key, bound_actor_kind, bound_actor_governance
+  from neokai.actors
+  where id = new.actor_id;
+  select actor_key, kind, governance_status
+  into verifier_actor_key, verifier_kind, verifier_governance
+  from neokai.actors
+  where id = new.verified_by_actor_id;
+  if bound_actor_key = 'founder' then
+    if new.verified_by_actor_id <> new.actor_id
+      or bound_actor_kind is distinct from 'human'::neokai.actor_kind
+      or bound_actor_governance
+        is distinct from 'approved'::neokai.governance_status then
+      raise exception 'founder binding requires approved human self-verification'
+        using errcode = '55000';
+    end if;
+  elsif verifier_actor_key is distinct from 'founder'
+    or verifier_kind is distinct from 'human'::neokai.actor_kind
+    or verifier_governance is distinct from 'approved'::neokai.governance_status then
+    raise exception 'non-founder binding requires approved founder verifier'
+      using errcode = '55000';
+  end if;
+  return new;
+end
+$$;
+
+create trigger actor_bindings_validate
+before insert on neokai.actor_bindings
+for each row
+execute function neokai.validate_actor_binding();
+
 create function neokai.assert_human_bootstrap(
   bootstrap_actor_id uuid,
   bootstrap_evidence_hash text
@@ -433,10 +502,12 @@ set search_path = pg_catalog, neokai
 as $$
 declare
   actor_type neokai.actor_kind;
+  actor_key_value text;
+  actor_governance neokai.governance_status;
   has_active_binding boolean;
 begin
-  select actor.kind
-  into actor_type
+  select actor.kind, actor.actor_key, actor.governance_status
+  into actor_type, actor_key_value, actor_governance
   from neokai.actors as actor
   where actor.id = bootstrap_actor_id;
   select exists (
@@ -444,6 +515,8 @@ begin
     from neokai.actor_bindings as binding
     where binding.actor_id = bootstrap_actor_id
       and binding.governance_status = 'approved'
+      and binding.verification_evidence_sha256 is not null
+      and binding.verification_method is not null
       and binding.valid_from <= clock_timestamp()
       and (
         binding.valid_until is null
@@ -452,10 +525,12 @@ begin
   )
   into has_active_binding;
   if actor_type is distinct from 'human'::neokai.actor_kind
+    or actor_key_value is distinct from 'founder'
+    or actor_governance is distinct from 'approved'::neokai.governance_status
     or not has_active_binding
     or bootstrap_evidence_hash is null
     or bootstrap_evidence_hash !~ '^[0-9a-f]{64}$' then
-    raise exception 'approved bootstrap state requires bound human evidence'
+    raise exception 'approved bootstrap state requires approved founder evidence'
       using errcode = '55000';
   end if;
 end
@@ -1572,7 +1647,20 @@ create table neokai.run_receipts (
         'context_packet_hash',
         'execution_grant_id',
         'risk_tier',
-        'capability_key'
+        'capability_key',
+        'authority_snapshot_hash',
+        'approval_actor_binding_id',
+        'binding_verification_evidence_sha256',
+        'binding_verification_method',
+        'request_version',
+        'approved_human_actor_ids',
+        'authority_mode',
+        'approval_policy_version',
+        'required_quorum',
+        'independent_review_required_before_execution',
+        'review_timing',
+        'single_human_exception_required',
+        'single_human_exception_event_id'
       ]
     )
     and verification <> '{}'::jsonb
@@ -1612,6 +1700,20 @@ declare
   start_receipt neokai.run_receipts%rowtype;
   authorization_risk neokai.risk_tier;
   authorization_capability text;
+  authorization_snapshot_hash text;
+  authorization_binding_id uuid;
+  authorization_binding_evidence text;
+  authorization_binding_method text;
+  authorization_request_version bigint;
+  authorization_approved_humans uuid[];
+  authorization_mode neokai.authority_mode;
+  authorization_policy_version text;
+  authorization_required_quorum integer;
+  authorization_independent_review boolean;
+  authorization_review_timing text;
+  authorization_exception_required boolean;
+  authorization_exception_id uuid;
+  expected_authority_context jsonb;
 begin
   perform pg_advisory_xact_lock(hashtextextended(new.run_id::text, 0));
 
@@ -1640,20 +1742,72 @@ begin
         using errcode = '55000';
     end if;
     if new.execution_authorization_id is not null then
-      select request.risk_tier, request.capability_key
-      into authorization_risk, authorization_capability
+      select
+        grant_record.authority_snapshot_hash,
+        grant_record.approval_actor_binding_id,
+        grant_record.binding_verification_evidence_sha256,
+        grant_record.binding_verification_method,
+        grant_record.request_version,
+        grant_record.approved_human_actor_ids,
+        grant_record.authority_mode,
+        grant_record.approval_policy_version,
+        grant_record.required_quorum,
+        grant_record.independent_review_required_before_execution,
+        grant_record.review_timing,
+        grant_record.single_human_exception_required,
+        grant_record.single_human_exception_event_id,
+        request.risk_tier,
+        request.capability_key
+      into
+        authorization_snapshot_hash,
+        authorization_binding_id,
+        authorization_binding_evidence,
+        authorization_binding_method,
+        authorization_request_version,
+        authorization_approved_humans,
+        authorization_mode,
+        authorization_policy_version,
+        authorization_required_quorum,
+        authorization_independent_review,
+        authorization_review_timing,
+        authorization_exception_required,
+        authorization_exception_id,
+        authorization_risk,
+        authorization_capability
       from neokai.execution_authorizations as grant_record
       join neokai.approval_requests as request
         on request.id = grant_record.approval_request_id
       where grant_record.id = new.execution_authorization_id;
     end if;
-    new.authority_context := jsonb_build_object(
+    expected_authority_context := jsonb_build_object(
       'actor_id', new.actor_id,
       'context_packet_hash', new.context_packet_hash,
       'execution_grant_id', new.execution_authorization_id,
       'risk_tier', authorization_risk,
-      'capability_key', authorization_capability
+      'capability_key', authorization_capability,
+      'authority_snapshot_hash', authorization_snapshot_hash,
+      'approval_actor_binding_id', authorization_binding_id,
+      'binding_verification_evidence_sha256',
+        authorization_binding_evidence,
+      'binding_verification_method', authorization_binding_method,
+      'request_version', authorization_request_version,
+      'approved_human_actor_ids', authorization_approved_humans,
+      'authority_mode', authorization_mode,
+      'approval_policy_version', authorization_policy_version,
+      'required_quorum', authorization_required_quorum,
+      'independent_review_required_before_execution',
+        authorization_independent_review,
+      'review_timing', authorization_review_timing,
+      'single_human_exception_required', authorization_exception_required,
+      'single_human_exception_event_id',
+        authorization_exception_id
     );
+    if new.authority_context <> '{}'::jsonb
+      and new.authority_context <> expected_authority_context then
+      raise exception 'run receipt submitted authority context mismatch'
+        using errcode = '55000';
+    end if;
+    new.authority_context := expected_authority_context;
     perform neokai.assert_context_packet_usable(
       new.context_packet_id,
       new.actor_id,
@@ -1839,6 +1993,37 @@ begin
 end
 $$;
 
+create function neokai.authority_snapshot_hash(
+  request_version bigint,
+  approved_human_actor_ids uuid[],
+  required_quorum integer,
+  independent_review_required_before_execution boolean,
+  review_timing text,
+  single_human_exception_required boolean,
+  authority_mode neokai.authority_mode,
+  approval_policy_version text
+)
+returns text
+language sql
+immutable
+strict
+set search_path = pg_catalog, neokai
+as $$
+  select neokai.canonical_sha256(
+    jsonb_build_object(
+      'request_version', request_version,
+      'approved_human_actor_ids', approved_human_actor_ids,
+      'required_quorum', required_quorum,
+      'independent_review_required_before_execution',
+        independent_review_required_before_execution,
+      'review_timing', review_timing,
+      'single_human_exception_required', single_human_exception_required,
+      'authority_mode', authority_mode,
+      'approval_policy_version', approval_policy_version
+    )
+  )
+$$;
+
 create table neokai.approval_requests (
   id uuid primary key default gen_random_uuid(),
   requested_by_actor_id uuid not null references neokai.actors(id),
@@ -1858,6 +2043,12 @@ create table neokai.approval_requests (
   capability_status neokai.capability_status not null,
   authority_mode neokai.authority_mode not null default 'solo_bootstrap',
   approval_policy_version text not null default 'phase2b-core-v1',
+  request_version bigint not null default 1 check (request_version > 0),
+  approved_human_actor_ids uuid[] not null,
+  required_quorum integer not null,
+  independent_review_required_before_execution boolean not null,
+  review_timing text not null,
+  authority_snapshot_hash text not null,
   single_human_exception_required boolean generated always as (
     risk_tier = 'critical' and authority_mode = 'solo_bootstrap'
   ) stored,
@@ -1886,6 +2077,12 @@ create table neokai.approval_requests (
   constraint approval_requests_capability_key check (
     capability_key ~ '^[a-z][a-z0-9_.:-]{2,127}$'
   ),
+  constraint approval_requests_snapshot_hash check (
+    authority_snapshot_hash ~ '^[0-9a-f]{64}$'
+  ),
+  constraint approval_requests_review_timing check (
+    review_timing in ('none', 'post_execution')
+  ),
   constraint approval_requests_expiry check (
     expires_at > created_at
   )
@@ -1901,6 +2098,9 @@ declare
   packet_expiry timestamptz;
   packet_mission_id uuid;
   target_mission_id uuid;
+  founder_id uuid;
+  expected_review_timing text;
+  expected_exception boolean;
 begin
   if new.capability_status <> 'enabled' then
     raise exception 'disabled or deferred capability cannot be approved'
@@ -1912,6 +2112,63 @@ begin
   end if;
   if new.approval_policy_version <> 'phase2b-core-v1' then
     raise exception 'approval policy version is not authorized'
+      using errcode = '55000';
+  end if;
+  select id into founder_id
+  from neokai.actors
+  where actor_key = 'founder'
+    and kind = 'human'
+    and governance_status = 'approved';
+  expected_exception := new.risk_tier = 'critical';
+  expected_review_timing := case
+    when expected_exception then 'post_execution'
+    else 'none'
+  end;
+  if new.approved_human_actor_ids is null then
+    new.approved_human_actor_ids := array[founder_id];
+  end if;
+  if new.required_quorum is null then
+    new.required_quorum := 1;
+  end if;
+  if new.independent_review_required_before_execution is null then
+    new.independent_review_required_before_execution := false;
+  end if;
+  if new.review_timing is null then
+    new.review_timing := expected_review_timing;
+  end if;
+  if new.authority_snapshot_hash is null then
+    new.authority_snapshot_hash := neokai.authority_snapshot_hash(
+      new.request_version,
+      new.approved_human_actor_ids,
+      new.required_quorum,
+      new.independent_review_required_before_execution,
+      new.review_timing,
+      expected_exception,
+      new.authority_mode,
+      new.approval_policy_version
+    );
+  end if;
+  if founder_id is null
+    or new.request_version <> 1
+    or new.approved_human_actor_ids <> array[founder_id]
+    or new.required_quorum <> 1
+    or new.independent_review_required_before_execution
+    or cardinality(new.approved_human_actor_ids) <> 1 then
+    raise exception 'solo bootstrap authority snapshot requires sole approved founder'
+      using errcode = '55000';
+  end if;
+  if new.review_timing <> expected_review_timing
+    or new.authority_snapshot_hash <> neokai.authority_snapshot_hash(
+      new.request_version,
+      new.approved_human_actor_ids,
+      new.required_quorum,
+      new.independent_review_required_before_execution,
+      new.review_timing,
+      expected_exception,
+      new.authority_mode,
+      new.approval_policy_version
+    ) then
+    raise exception 'approval request authority snapshot mismatch'
       using errcode = '55000';
   end if;
   if neokai.required_risk_tier(new.target_kind, new.capability_key)
@@ -1972,8 +2229,19 @@ create table neokai.approval_decisions (
     references neokai.approval_requests(id),
   decided_by_actor_id uuid not null references neokai.actors(id),
   actor_binding_id uuid not null references neokai.actor_bindings(id),
+  actor_binding_verification_evidence_sha256 text not null,
+  actor_binding_verification_method text not null,
   context_packet_id uuid not null references neokai.context_packets(id),
   context_packet_hash text not null,
+  request_version bigint not null,
+  approved_human_actor_ids uuid[] not null,
+  authority_mode neokai.authority_mode not null,
+  approval_policy_version text not null,
+  required_quorum integer not null,
+  independent_review_required_before_execution boolean not null,
+  review_timing text not null,
+  single_human_exception_required boolean not null,
+  authority_snapshot_hash text not null,
   outcome neokai.approval_outcome not null,
   expected_target_version bigint not null check (expected_target_version > 0),
   target_content_hash text not null,
@@ -1988,6 +2256,12 @@ create table neokai.approval_decisions (
   ),
   constraint approval_decisions_packet_hash check (
     context_packet_hash ~ '^[0-9a-f]{64}$'
+  ),
+  constraint approval_decisions_binding_evidence_hash check (
+    actor_binding_verification_evidence_sha256 ~ '^[0-9a-f]{64}$'
+  ),
+  constraint approval_decisions_snapshot_hash check (
+    authority_snapshot_hash ~ '^[0-9a-f]{64}$'
   ),
   constraint approval_decisions_evidence_hash check (
     evidence_hash ~ '^[0-9a-f]{64}$'
@@ -2011,7 +2285,9 @@ declare
   packet neokai.context_packets%rowtype;
   request_mission_id uuid;
   actor_type neokai.actor_kind;
-  active_binding_id uuid;
+  actor_key_value text;
+  actor_governance neokai.governance_status;
+  binding neokai.actor_bindings%rowtype;
 begin
   select * into request
   from neokai.approval_requests
@@ -2042,31 +2318,82 @@ begin
     packet.approval_state_hash
   );
 
-  select kind into actor_type
+  select kind, actor_key, governance_status
+  into actor_type, actor_key_value, actor_governance
   from neokai.actors
   where id = new.decided_by_actor_id;
-  if actor_type is distinct from 'human'::neokai.actor_kind then
-    raise exception 'only a human actor may create an approval decision'
+  if actor_type is distinct from 'human'::neokai.actor_kind
+    or actor_key_value is distinct from 'founder'
+    or actor_governance is distinct from 'approved'::neokai.governance_status
+    or new.decided_by_actor_id <> request.approved_human_actor_ids[1] then
+    raise exception 'only the approved founder may create an approval decision'
       using errcode = '55000';
   end if;
-  select binding.id
-  into active_binding_id
-  from neokai.actor_bindings as binding
-  where binding.actor_id = new.decided_by_actor_id
-    and binding.governance_status = 'approved'
-    and binding.valid_from <= clock_timestamp()
-    and (
-      binding.valid_until is null
-      or binding.valid_until > clock_timestamp()
-    )
-  order by binding.valid_from desc
-  limit 1
+  select binding_record.*
+  into binding
+  from neokai.actor_bindings as binding_record
+  where binding_record.id = new.actor_binding_id
   for share;
-  if active_binding_id is null then
-    raise exception 'human approval requires an active identity binding'
+  if binding.id is null
+    or binding.actor_id <> new.decided_by_actor_id
+    or binding.governance_status <> 'approved'
+    or binding.verification_evidence_sha256 is null
+    or binding.verification_method is null
+    or binding.valid_from > clock_timestamp()
+    or (
+      binding.valid_until is not null
+      and binding.valid_until <= clock_timestamp()
+    ) then
+    raise exception 'submitted human binding is not active and verified'
       using errcode = '55000';
   end if;
-  new.actor_binding_id := active_binding_id;
+  if new.actor_binding_verification_evidence_sha256 is not null
+    and new.actor_binding_verification_evidence_sha256
+      <> binding.verification_evidence_sha256 then
+    raise exception 'approval decision binding evidence mismatch'
+      using errcode = '55000';
+  end if;
+  if new.actor_binding_verification_method is not null
+    and new.actor_binding_verification_method <> binding.verification_method then
+    raise exception 'approval decision binding method mismatch'
+      using errcode = '55000';
+  end if;
+  new.actor_binding_verification_evidence_sha256 :=
+    binding.verification_evidence_sha256;
+  new.actor_binding_verification_method := binding.verification_method;
+  if new.request_version is not null
+    and new.request_version <> request.request_version
+    or new.approved_human_actor_ids is not null
+      and new.approved_human_actor_ids <> request.approved_human_actor_ids
+    or new.authority_mode is not null
+      and new.authority_mode <> request.authority_mode
+    or new.approval_policy_version is not null
+      and new.approval_policy_version <> request.approval_policy_version
+    or new.required_quorum is not null
+      and new.required_quorum <> request.required_quorum
+    or new.independent_review_required_before_execution is not null
+      and new.independent_review_required_before_execution
+        <> request.independent_review_required_before_execution
+    or new.review_timing is not null
+      and new.review_timing <> request.review_timing
+    or new.single_human_exception_required is not null
+      and new.single_human_exception_required
+        <> request.single_human_exception_required
+    or new.authority_snapshot_hash is not null
+      and new.authority_snapshot_hash <> request.authority_snapshot_hash then
+    raise exception 'approval decision authority lineage mismatch'
+      using errcode = '55000';
+  end if;
+  new.request_version := request.request_version;
+  new.approved_human_actor_ids := request.approved_human_actor_ids;
+  new.authority_mode := request.authority_mode;
+  new.approval_policy_version := request.approval_policy_version;
+  new.required_quorum := request.required_quorum;
+  new.independent_review_required_before_execution :=
+    request.independent_review_required_before_execution;
+  new.review_timing := request.review_timing;
+  new.single_human_exception_required := request.single_human_exception_required;
+  new.authority_snapshot_hash := request.authority_snapshot_hash;
   if clock_timestamp() >= request.expires_at then
     raise exception 'approval request expired'
       using errcode = '55000';
@@ -2188,6 +2515,17 @@ as $$
             'diff_hash', request.diff_hash,
             'risk_tier', request.risk_tier,
             'capability_key', request.capability_key,
+            'request_version', request.request_version,
+            'approved_human_actor_ids', request.approved_human_actor_ids,
+            'authority_mode', request.authority_mode,
+            'approval_policy_version', request.approval_policy_version,
+            'required_quorum', request.required_quorum,
+            'independent_review_required_before_execution',
+              request.independent_review_required_before_execution,
+            'review_timing', request.review_timing,
+            'single_human_exception_required',
+              request.single_human_exception_required,
+            'authority_snapshot_hash', request.authority_snapshot_hash,
             'created_at', request.created_at,
             'expires_at', request.expires_at,
             'decision', case
@@ -2197,6 +2535,22 @@ as $$
                 'outcome', decision.outcome,
                 'context_packet_id', decision.context_packet_id,
                 'context_packet_hash', decision.context_packet_hash,
+                'actor_binding_id', decision.actor_binding_id,
+                'binding_verification_evidence_sha256',
+                  decision.actor_binding_verification_evidence_sha256,
+                'binding_verification_method',
+                  decision.actor_binding_verification_method,
+                'authority_mode', decision.authority_mode,
+                'approval_policy_version', decision.approval_policy_version,
+                'required_quorum', decision.required_quorum,
+                'independent_review_required_before_execution',
+                  decision.independent_review_required_before_execution,
+                'review_timing', decision.review_timing,
+                'single_human_exception_required',
+                  decision.single_human_exception_required,
+                'authority_snapshot_hash', decision.authority_snapshot_hash,
+                'single_human_exception_event_id',
+                  decision.single_human_exception_event_id,
                 'target_content_hash', decision.target_content_hash,
                 'evidence_hash', decision.evidence_hash,
                 'created_at', decision.created_at
@@ -2223,6 +2577,18 @@ create table neokai.execution_authorizations (
   approval_decision_id uuid not null unique
     references neokai.approval_decisions(id),
   authorized_actor_id uuid not null references neokai.actors(id),
+  approval_actor_binding_id uuid not null references neokai.actor_bindings(id),
+  binding_verification_evidence_sha256 text not null,
+  binding_verification_method text not null,
+  request_version bigint not null,
+  approved_human_actor_ids uuid[] not null,
+  authority_mode neokai.authority_mode not null,
+  approval_policy_version text not null,
+  required_quorum integer not null,
+  independent_review_required_before_execution boolean not null,
+  review_timing text not null,
+  single_human_exception_required boolean not null,
+  authority_snapshot_hash text not null,
   target_kind neokai.approval_target_kind not null,
   target_id uuid not null,
   expected_target_version bigint not null check (expected_target_version > 0),
@@ -2245,6 +2611,12 @@ create table neokai.execution_authorizations (
   ),
   constraint execution_authorizations_packet_hash check (
     context_packet_hash ~ '^[0-9a-f]{64}$'
+  ),
+  constraint execution_authorizations_binding_evidence_hash check (
+    binding_verification_evidence_sha256 ~ '^[0-9a-f]{64}$'
+  ),
+  constraint execution_authorizations_snapshot_hash check (
+    authority_snapshot_hash ~ '^[0-9a-f]{64}$'
   ),
   constraint execution_authorizations_capability_key check (
     capability_key ~ '^[a-z][a-z0-9_.:-]{2,127}$'
@@ -2285,8 +2657,55 @@ begin
     raise exception 'execution authorization actor binding mismatch'
       using errcode = '55000';
   end if;
-  new.single_human_exception_event_id :=
-    decision.single_human_exception_event_id;
+  if new.approval_actor_binding_id is not null
+      and new.approval_actor_binding_id <> decision.actor_binding_id
+    or new.binding_verification_evidence_sha256 is not null
+      and new.binding_verification_evidence_sha256
+        <> decision.actor_binding_verification_evidence_sha256
+    or new.binding_verification_method is not null
+      and new.binding_verification_method
+        <> decision.actor_binding_verification_method
+    or new.request_version is not null
+      and new.request_version <> decision.request_version
+    or new.approved_human_actor_ids is not null
+      and new.approved_human_actor_ids <> decision.approved_human_actor_ids
+    or new.authority_mode is not null
+      and new.authority_mode <> decision.authority_mode
+    or new.approval_policy_version is not null
+      and new.approval_policy_version <> decision.approval_policy_version
+    or new.required_quorum is not null
+      and new.required_quorum <> decision.required_quorum
+    or new.independent_review_required_before_execution is not null
+      and new.independent_review_required_before_execution
+        <> decision.independent_review_required_before_execution
+    or new.review_timing is not null
+      and new.review_timing <> decision.review_timing
+    or new.single_human_exception_required is not null
+      and new.single_human_exception_required
+        <> decision.single_human_exception_required
+    or new.authority_snapshot_hash is not null
+      and new.authority_snapshot_hash <> decision.authority_snapshot_hash
+    or new.single_human_exception_event_id is not null
+      and new.single_human_exception_event_id
+        is distinct from decision.single_human_exception_event_id then
+    raise exception 'execution authorization authority lineage mismatch'
+      using errcode = '55000';
+  end if;
+  new.approval_actor_binding_id := decision.actor_binding_id;
+  new.binding_verification_evidence_sha256 :=
+    decision.actor_binding_verification_evidence_sha256;
+  new.binding_verification_method := decision.actor_binding_verification_method;
+  new.request_version := decision.request_version;
+  new.approved_human_actor_ids := decision.approved_human_actor_ids;
+  new.authority_mode := decision.authority_mode;
+  new.approval_policy_version := decision.approval_policy_version;
+  new.required_quorum := decision.required_quorum;
+  new.independent_review_required_before_execution :=
+    decision.independent_review_required_before_execution;
+  new.review_timing := decision.review_timing;
+  new.single_human_exception_required := decision.single_human_exception_required;
+  new.authority_snapshot_hash := decision.authority_snapshot_hash;
+  new.single_human_exception_event_id := decision.single_human_exception_event_id;
   if clock_timestamp() >= request.expires_at
     or new.expires_at > request.expires_at then
     raise exception 'execution authorization expiry is invalid'
@@ -2441,10 +2860,19 @@ set search_path = pg_catalog, neokai
 as $$
 begin
   if new.execution_authorization_id is not null then
-    select single_human_exception_event_id
+    if new.single_human_exception_event_id is not null
+      and new.single_human_exception_event_id is distinct from (
+        select single_human_exception_event_id
+        from neokai.execution_authorizations
+        where id = new.execution_authorization_id
+      ) then
+      raise exception 'run receipt exception lineage mismatch'
+        using errcode = '55000';
+    end if;
+    select authorization.single_human_exception_event_id
     into new.single_human_exception_event_id
-    from neokai.execution_authorizations
-    where id = new.execution_authorization_id;
+    from neokai.execution_authorizations as authorization
+    where authorization.id = new.execution_authorization_id;
     if new.event = 'started' then
       perform neokai.assert_execution_authorization_usable(
         new.execution_authorization_id,
@@ -2462,7 +2890,7 @@ begin
 end
 $$;
 
-create trigger run_receipts_z_authorization
+create trigger run_receipts_a_authorization
 before insert on neokai.run_receipts
 for each row
 execute function neokai.validate_authorized_run_start();

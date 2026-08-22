@@ -15,6 +15,11 @@
 - legacy 기준 commit:
   `5a4a630043213b114be50d4153038799edaa9529`
 
+이 상태 표시는 Phase 2A 완료 당시의 역사적 gate다. 후속 ADR-0005/0006에
+따라 Phase 2B.1 core migration 정확히 1개가 현재 로컬 worktree에 구현됐지만,
+root legacy 66개와 Phase 2A lineage는 그대로이며 원격 연결·배포는 여전히
+승인되지 않았다.
+
 머신에 `safe-edit` 실행 파일·함수·문서가 없음을 확인했다. 원본 보존 조건을
 우회하지 않기 위해 이번 단계는 기존 파일을 수정하지 않고 신규 파일만 추가한다.
 
