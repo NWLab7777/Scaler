@@ -2,8 +2,12 @@
 
 ## 상태
 
-- 기준일: 2026-08-21 UTC
+- 기준일: 2026-08-22 UTC
+- P1 predecessor / review baseline: `2cacb79675fb0b85a702ff1d59bb38cce025c65c` (merged PR #4). 이 SHA를 병합 이후의 현재 `main`으로 고정하지 않는다.
 - Phase 1 핵심 결정: `approved`
+- Phase 2A/2B.1 로컬 기준선: `implemented_locally_not_deployed`
+- Phase 2C P1 거버넌스: `proposed` ([ADR-0007](../adr/0007-phase2c-service-and-inbox.md))
+- 다음 gate: P1 독립 검토, 그다음 P1A authorization
 - 외부 connector·remote hosting 결정: `deferred`
 - 원칙: 연기된 결정을 임의 기본값으로 구현하지 않는다.
 
@@ -29,6 +33,7 @@
 | DS-D016 | legacy migration을 불변 보존하고 selective NeoKAI baseline 생성 | `approved` | 전체 replay는 격리 분석/CI만 |
 | DS-D017 | 첫 baseline을 최소 control-plane 계약으로 제한 | `approved` | [ADR-0002](../adr/0002-implementation-baseline.md) |
 | DS-D017A | 넓은 governance 모듈은 향후 확장 후보로 보존 | `deferred` | [LEGACY_REUSE_MAP](LEGACY_REUSE_MAP.md) |
+| DS-D020 | founder/agent OAuth compatibility 경계 | `deferred` | P1A만 실행 가능한 호환성 결정. P1에서 provider를 고르지 않음 |
 
 ### DS-D001A 패키지 근거
 
@@ -92,6 +97,14 @@ cherry-picked Phase 0 commits:
 - 미래 공동창업자 또는 적격 인간이 등록되면 `multi_human`으로 전환하고 critical 작업에 두 인간 승인을 요구
 - AI와 founder의 두 번째 세션은 제2의 인간으로 인정하지 않음
 
+## 제안된 결정
+
+아래 행은 확정된 결정이 아니다. P1 governance 제안의 일부이며, 인간 승인 전까지 실행 권한으로 읽지 않는다.
+
+| ID | 결정 | 상태 | 상세 |
+|---|---|---|---|
+| DS-D019 | Phase 2C service/API/Inbox 경계를 거버넌스 산출물로만 제안 | `proposed` | [ADR-0007](../adr/0007-phase2c-service-and-inbox.md), [threat model](PHASE2C_THREAT_MODEL.md). 정확히 7개 포트. 범용 MCP(`mcp`)와 `remote_mcp` 금지. 구현·배포·P1A·P2 미승인 |
+
 ## 연기된 결정
 
 ### DS-D003 — 외부 설계 도구
@@ -137,15 +150,27 @@ cherry-picked Phase 0 commits:
 - 결정 필요: identity 검증자, critical scope, quorum과 기존 `single_human_exception` 사후 검토 순서
 - AI agent와 같은 사람의 보조 계정은 후보가 아님
 
+## 현재 gate
+
+- PR #2/#3/#4: `merged`
+- P0/P0.5 재기준선과 local `main` 동기화: `completed`
+- P1 Phase 2C governance: `proposed`, 독립 검토 전
+- P1가 통과해도 P1A와 P2는 자동으로 열리지 않는다
+
 ## Phase 2 구현 전에 확인할 사항
 
 다음은 아키텍처 재결정이 아니라 승인된 ADR의 구현 상세 검토다.
 
+완료된 입력(재실행 대상 아님):
+
 - legacy migration hash manifest와 격리 경로
-- 새 baseline의 실제 table/RPC 이름과 canonical hash 형식
-- 새 Supabase project ref와 secret 주입 경로
-- founder Auth bootstrap과 agent credential 방식
-- schema fingerprint와 negative test 목록
+- Phase 2B.1 schema fingerprint와 successor negative test
+
+남아 있는 다음 확인:
+
+- founder Auth/OAuth compatibility와 agent credential 방식 (P1A)
+- 새 baseline service port의 실제 RPC 이름 (P2 이후)
+- 새 Supabase project ref와 secret 주입 경로 (별도 배포 gate)
 
 ## 결정 기록 형식
 

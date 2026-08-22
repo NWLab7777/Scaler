@@ -3,15 +3,22 @@
 ## 문서 상태
 
 - 관찰 기준: 2026-08-22 UTC
+- P1 predecessor / review baseline: `2cacb79675fb0b85a702ff1d59bb38cce025c65c` (merged PR #4). 이 SHA를 병합 이후의 현재 `main`으로 고정하지 않는다.
 - 완료 단계: `PHASE_2B1_CORE_LOCAL_IMPLEMENTATION`
-- governance status: `approved` (ADR 핵심 경계)
+- governance status: `approved` (ADR-0001~0006 핵심 경계)
 - Phase 2A 실행: `completed`
 - Phase 2B.1 실행: `implemented_locally_not_deployed`
+- Phase 2C 구현: `not_started`
+- Phase 2C P1 거버넌스: `proposed` ([ADR-0007](../adr/0007-phase2c-service-and-inbox.md), 독립 검토 전)
+- P0/P0.5 재기준선과 local `main` 동기화: `completed`
+- 다음 gate: P1 독립 검토, 그다음 P1A authorization
 - NeoKAI 배포: `not_authorized`
-- Phase 2A 병합 기준 커밋: `bee882c3722b3640370cb7293d772f72bd1c9223`
+- PR #2 merge: `bee882c3722b3640370cb7293d772f72bd1c9223`
+- PR #3 merge: `465be68523ca80c77d46337c437114956220d8e0`
+- PR #4 merge: `2cacb79675fb0b85a702ff1d59bb38cce025c65c`
 - Phase 2A 검증 기준: `59dfce1d2c3fdaf95bc73f15df2d4d3a1600e32e`
 - 기존 구현 기준: `origin/ai-development@5a4a630043213b114be50d4153038799edaa9529`
-- Phase 2B.1 검토 브랜치: `cursor/neokai-phase2b-core-6e38`
+- Phase 2B.1 검토 브랜치(historical): `cursor/neokai-phase2b-core-6e38`
 
 ## 확인된 구성값
 
@@ -34,11 +41,18 @@ airtable_registry_tables:
   shared_names: "tblWd8n41Ef5iCPjS"
 deployment_target_for_remote_mcp: "UNKNOWN"
 completed_phase: "PHASE_2B1_CORE_LOCAL_IMPLEMENTATION"
+p1_predecessor_review_baseline: "2cacb79675fb0b85a702ff1d59bb38cce025c65c"
+p1_predecessor_source: "merged PR #4 (feat(neokai): version P0 Phase 2C planning documents)"
+current_main_note: "do not treat 2cacb79675fb0b85a702ff1d59bb38cce025c65c as a post-merge current-main claim"
 phase2a_execution_status: "COMPLETED"
 phase2a_validated_ref: "59dfce1d2c3fdaf95bc73f15df2d4d3a1600e32e"
-next_phase_requires_approval: "PHASE_2C_SERVICE_AND_APPROVAL_SURFACE"
+p0_rebaseline_status: "COMPLETED"
 phase2b_execution_status: "IMPLEMENTED_LOCALLY_NOT_DEPLOYED"
+phase2c_implementation_status: "NOT_STARTED"
+phase2c_governance_status: "PROPOSED_AWAITING_REVIEW"
+next_phase_requires_approval: "INDEPENDENT_P1_REVIEW_THEN_P1A_AUTHORIZATION"
 neokai_deployment_status: "NOT_AUTHORIZED"
+connector_mcp_buzz_grok_status: "NOT_AUTHORIZED"
 ```
 
 ## Observed
@@ -71,6 +85,10 @@ neokai_deployment_status: "NOT_AUTHORIZED"
 | NeoKAI active migration은 Phase 2B.1 core SQL 정확히 1개이며 root legacy 66개는 변경하지 않았다 | `observed` | local worktree와 successor authorization |
 | `founder`만 solo bootstrap 승인자이며 request snapshot과 binding provenance가 decision, authorization, receipt까지 이어진다 | `implemented_locally` | Phase 2B.1 migration과 acceptance SQL |
 | 이 baseline은 원격 Supabase에 연결·배포되지 않았다 | `observed` | authorization flags와 실행 범위 |
+| PR #2/#3/#4는 `main`에 merge됐다 | `observed` | merge commits `bee882c3…`, `465be685…`, `2cacb796…` |
+| `2cacb79675fb0b85a702ff1d59bb38cce025c65c`는 merged PR #4의 merge commit이며 이 P1 제안의 predecessor / review baseline이다 | `observed` | PR #4 merge record; 병합 후 현재 `main` 단정이 아님 |
+| P0/P0.5 재기준선과 계획 문서 versioning이 완료됐다 | `observed` | rollout plan과 prompt package, PR #4 |
+| Phase 2C P1 거버넌스는 제안 상태이며 구현이 아니다 | `proposed` | ADR-0007, threat model, `phase2c-service.json` |
 
 ## Inferred
 
@@ -154,6 +172,9 @@ NeoKAI MCP 도구 계약            not_started
 NeoKAI 전용 원격 배포           not_started
 Grok Bot 실제 연결              not_started
 승인 기반 projection            not_started
+Phase 2C P1 거버넌스            proposed_awaiting_review
+Phase 2C service/API/Inbox      not_started
+P1A OAuth compatibility         not_authorized
 ```
 
 기존 구현·과거 evidence와 NeoKAI Dev Scaler 완료 상태를 혼동하지 않는다. `implemented_on_ai_development`는 해당 브랜치에서 코드가 관찰됐다는 뜻이며 현재 배포·테스트·NeoKAI 적합성을 증명하지 않는다.
