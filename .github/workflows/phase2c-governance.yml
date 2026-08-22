@@ -31,6 +31,7 @@ jobs:
           python3 - <<'PY'
           import subprocess
           import sys
+          from pathlib import Path
 
           BASE = "2cacb79675fb0b85a702ff1d59bb38cce025c65c"
           ALLOWED = {
@@ -54,10 +55,17 @@ jobs:
               print(result.stderr, file=sys.stderr)
               sys.exit(1)
           changed = {line for line in result.stdout.splitlines() if line}
-          unexpected = sorted(path for path in changed if path not in ALLOWED)
-          if unexpected:
-              print(f"P1 file scope escaped: {unexpected}", file=sys.stderr)
+          unexpected = changed - ALLOWED
+          missing = ALLOWED - changed
+          if unexpected or missing:
+              print(f"P1 file scope escaped: {sorted(unexpected)}", file=sys.stderr)
+              print(f"P1 file scope missing: {sorted(missing)}", file=sys.stderr)
               sys.exit(1)
+          for relative in sorted(ALLOWED):
+              path = Path(relative)
+              if path.is_symlink() or not path.is_file():
+                  print(f"P1 path is not a regular file: {relative}", file=sys.stderr)
+                  sys.exit(1)
           PY
 
       - name: Run Phase 2C and predecessor static contracts

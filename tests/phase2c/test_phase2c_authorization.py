@@ -22,6 +22,7 @@ ADR_0007 = ROOT / "docs/adr/0007-phase2c-service-and-inbox.md"
 THREAT_MODEL = ROOT / "docs/dev-scaler/PHASE2C_THREAT_MODEL.md"
 CURRENT_STATE = ROOT / "docs/dev-scaler/CURRENT_STATE.md"
 OPEN_DECISIONS = ROOT / "docs/dev-scaler/OPEN_DECISIONS.md"
+PHASE2C_WORKFLOW = ROOT / ".github/workflows/phase2c-governance.yml"
 
 PROPOSAL_BASELINE = "2cacb79675fb0b85a702ff1d59bb38cce025c65c"
 PHASE2C_AUTHORIZATION_ID = "neokai-phase2c-service-proposal"
@@ -43,6 +44,17 @@ PHASE2B_TERMINATION = "superseded by an approved Phase 2C authorization"
 EXPECTED_LEGACY_COUNT = 66
 SHA256_RE = re.compile(r"[0-9a-f]{64}")
 APPROVAL_INBOX = "proposed_normal_human_surface"
+PHASE2C_WORKFLOW_SHA256 = (
+    "50e66673c2d934f81edfdd3d30dca66a5668ad6e4976b268e88807f4f7571b9d"
+)
+CHECKOUT_PIN = "actions/checkout@11d5960a326750d5838078e36cf38b85af677262"
+REQUIRED_WORKFLOW_COMMANDS = (
+    "python3 tests/phase2c/test_phase2c_authorization.py",
+    "python3 scripts/generate_phase2a_legacy_lineage.py --check",
+    "python3 scripts/check_phase2a_legacy_isolation.py",
+    "python3 scripts/check_phase2b_core_contract.py",
+    "tests/phase2b/test_successor_authorization.py",
+)
 
 EXPECTED_SERVICE_PORTS = [
     "create_mission",
@@ -249,6 +261,30 @@ def repository_changed_paths(base: str) -> set[str]:
         + git_lines("diff", "--name-only", "HEAD")
         + git_lines("diff", "--name-only", "--cached")
         + git_lines("ls-files", "--others", "--exclude-standard")
+    )
+
+
+def exact_scope_delta(
+    changed: set[str] | frozenset[str],
+    allowed: set[str] | frozenset[str],
+) -> tuple[set[str], set[str]]:
+    changed_set = set(changed)
+    allowed_set = set(allowed)
+    unexpected = changed_set - allowed_set
+    missing = allowed_set - changed_set
+    return unexpected, missing
+
+
+def validate_exact_scope(
+    changed: set[str] | frozenset[str],
+    allowed: set[str] | frozenset[str],
+) -> None:
+    unexpected, missing = exact_scope_delta(changed, allowed)
+    expect(not unexpected, f"P1 file scope escaped: {sorted(unexpected)}")
+    expect(not missing, f"P1 file scope missing: {sorted(missing)}")
+    expect(
+        set(changed) == set(allowed),
+        "P1 file scope is not an exact allowed set",
     )
 
 
@@ -546,10 +582,98 @@ def validate_worktree_isolation() -> None:
     )
 
 
+def validate_p1_regular_files() -> None:
+    expect(len(P1_ALLOWED_PATHS) == 7, "P1 allowed path count drifted")
+    for relative in sorted(P1_ALLOWED_PATHS):
+        path = ROOT / relative
+        expect(not path.is_symlink(), f"P1 path is a symlink: {relative}")
+        expect(path.is_file(), f"P1 path is not a regular file: {relative}")
+
+
 def validate_p1_file_scope() -> None:
     changed = repository_changed_paths(PROPOSAL_BASELINE)
-    unexpected = sorted(path for path in changed if path not in P1_ALLOWED_PATHS)
-    expect(not unexpected, f"P1 file scope escaped: {unexpected}")
+    validate_exact_scope(changed, P1_ALLOWED_PATHS)
+    validate_p1_regular_files()
+
+
+def validate_phase2c_workflow() -> None:
+    expect(not PHASE2C_WORKFLOW.is_symlink(), "Phase 2C workflow is a symlink")
+    expect(PHASE2C_WORKFLOW.is_file(), "Phase 2C workflow is missing")
+    expect(
+        sha256_file(PHASE2C_WORKFLOW) == PHASE2C_WORKFLOW_SHA256,
+        "Phase 2C workflow digest drifted",
+    )
+    text = PHASE2C_WORKFLOW.read_text(encoding="utf-8")
+    expect("pull_request:" in text, "Phase 2C workflow missing pull_request trigger")
+    expect("push:" in text, "Phase 2C workflow missing push trigger")
+    expect("paths:" not in text, "Phase 2C workflow still has a path filter")
+    expect(CHECKOUT_PIN in text, "Phase 2C workflow checkout pin drifted")
+    expect("fetch-depth: 0" in text, "Phase 2C workflow fetch-depth drifted")
+    expect(
+        "persist-credentials: false" in text,
+        "Phase 2C workflow persist-credentials drifted",
+    )
+    expect(
+        "Enforce exact P1 file scope" in text,
+        "Phase 2C workflow missing exact P1 scope step",
+    )
+    expect(
+        "unexpected = changed - ALLOWED" in text,
+        "Phase 2C workflow missing unexpected set formula",
+    )
+    expect(
+        "missing = ALLOWED - changed" in text,
+        "Phase 2C workflow missing missing set formula",
+    )
+    expect(
+        "if unexpected or missing:" in text,
+        "Phase 2C workflow does not fail closed on scope mismatch",
+    )
+    for command in REQUIRED_WORKFLOW_COMMANDS:
+        expect(command in text, f"Phase 2C workflow missing {command}")
+
+
+def validate_exact_scope_cases() -> None:
+    allowed = set(P1_ALLOWED_PATHS)
+    expect(len(allowed) == 7, "P1 allowed path count drifted")
+    unexpected, missing = exact_scope_delta(allowed, allowed)
+    expect(
+        unexpected == set() and missing == set(),
+        "exact 7-file scope unexpectedly failed",
+    )
+    validate_exact_scope(allowed, allowed)
+
+    omitted = "docs/adr/0007-phase2c-service-and-inbox.md"
+    reduced = set(allowed)
+    reduced.remove(omitted)
+    unexpected, missing = exact_scope_delta(reduced, allowed)
+    expect(unexpected == set(), "missing-file case reported an unexpected path")
+    expect(missing == {omitted}, "missing allowed file was not detected")
+    try:
+        validate_exact_scope(reduced, allowed)
+    except AssertionError as error:
+        expect(
+            "P1 file scope missing" in str(error),
+            f"missing allowed file failed for the wrong reason: {error}",
+        )
+    else:
+        raise AssertionError("missing allowed file unexpectedly passed")
+
+    extra = "neokai/supabase/migrations/unauthorized.sql"
+    expanded = set(allowed)
+    expanded.add(extra)
+    unexpected, missing = exact_scope_delta(expanded, allowed)
+    expect(missing == set(), "extra-file case reported a missing path")
+    expect(unexpected == {extra}, "out-of-scope file was not detected")
+    try:
+        validate_exact_scope(expanded, allowed)
+    except AssertionError as error:
+        expect(
+            "P1 file scope escaped" in str(error),
+            f"out-of-scope file failed for the wrong reason: {error}",
+        )
+    else:
+        raise AssertionError("out-of-scope file unexpectedly passed")
 
 
 def validate_documentation() -> None:
@@ -682,6 +806,8 @@ def main() -> int:
     validate_phase2c_proposal(phase2c)
     validate_worktree_isolation()
     validate_p1_file_scope()
+    validate_phase2c_workflow()
+    validate_exact_scope_cases()
     validate_documentation()
 
     cases = [
