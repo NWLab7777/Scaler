@@ -7,7 +7,9 @@
 - 근거:
   - 업로드된 NeoKAI Dev Scaler 설계 패키지 `0.1.0`
   - `origin/ai-development@5a4a630043213b114be50d4153038799edaa9529`
-- 주의: 핵심 기준 정보와 권한 경계는 Phase 1 ADR로 승인됐다. 외부 connector 대상·projection은 계속 연기돼 있다.
+- 주의: 핵심 기준 정보와 권한 경계는 Phase 1 ADR로 승인됐고 Phase 2A
+  legacy 격리가 구현·검증됐다. 선택적 runtime baseline과 외부 connector
+  대상·projection은 아직 구현 또는 승인되지 않았다.
 
 ## 기본 원칙
 
@@ -28,7 +30,7 @@
 | 기존 지식 원장과 승인 전환 | 해당 브랜치의 Supabase migration | `observed` |
 | 기존 MCP 도구 계약 | `supabase/functions/scaler-mcp/index.ts` | `observed` |
 | 기존 runtime·배포 관측 | `docs/runtime-governance.md`, `docs/evidence/*` | 역사적 evidence |
-| NeoKAI 목표 계약 | `docs/dev-scaler/*`와 ADR | 핵심 경계 `approved`, runtime `not_implemented` |
+| NeoKAI 목표 계약 | `docs/dev-scaler/*`와 ADR | 핵심 경계 `approved`, Phase 2A 격리 `implemented`, runtime baseline `not_implemented` |
 
 기존 구현은 NeoKAI의 공식 결정 원장이 아니다. Git ancestry와 계약 참고 자료로 채택했지만 DB migration은 historical implementation source다. 특히 `docs/evidence/*`는 특정 시점의 관측이며 현재 운영 상태의 자동 증명이 아니다.
 
