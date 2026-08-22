@@ -78,6 +78,13 @@ critical 실행 뒤에는 종료 RunReceipt, 실제 변경 재조회, 잔여 위
 
 ## 검증 조건
 
+Phase 2B.1 local core migration은 stable Actor key `founder`를 sole
+`solo_bootstrap` approver로 구체화한다. submitted exact active approved
+ActorBinding과 verifier/evidence/method를 검증하고, founder ID 단일 set,
+quorum 1, 독립 검토 false, review timing과 exception 요구를 불변 authority
+snapshot hash로 decision, authorization과 receipt까지 전달한다. ADR-0005와
+ADR-0006은 이 결정을 구체화하며 ADR-0004를 폐기하거나 완화하지 않는다.
+
 - AI Actor와 service account의 승인 시도가 거절된다.
 - critical 요청은 사전 증거가 하나라도 없으면 실행 token을 만들 수 없다.
 - 승인 뒤 target version이 바뀌면 요청이 무효화된다.

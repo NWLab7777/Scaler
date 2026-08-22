@@ -5,8 +5,10 @@ import argparse
 import functools
 import hashlib
 import json
+import os
 import pathlib
 import re
+import subprocess
 import sys
 import tomllib
 
@@ -26,6 +28,64 @@ from generate_phase2a_legacy_lineage import (
 DEFAULT_ACTIVE_ROOT = ROOT / "neokai/supabase"
 DEFAULT_WORKTREE_MIGRATIONS = ROOT / LEGACY_MIGRATION_ROOT
 ORCHESTRATOR_PATHS = ROOT / "neokai/orchestrator-paths.json"
+SUCCESSOR_AUTHORIZATION = (
+    ROOT / "neokai/authorizations/phase2b-core.json"
+)
+APPROVED_PHASE2B_BASE_COMMIT = (
+    "59dfce1d2c3fdaf95bc73f15df2d4d3a1600e32e"
+)
+PHASE2B_AUTHORIZATION_ID = "neokai-phase2b-core-bootstrap"
+PHASE2B_MIGRATION_PATH = (
+    "neokai/supabase/migrations/20260821130000_phase2b_core.sql"
+)
+PHASE2B_MIGRATION_SHA256: str | None = (
+    "c6a78c4dd613b8159e3fb9925762c1ecf07fa6bd2610b20c9631087a2d2a6247"
+)
+PHASE2B_ENTITIES = (
+    "Actor",
+    "ActorBinding",
+    "Mission",
+    "Source",
+    "SourceRevision",
+    "ContextPacket",
+    "RunReceipt",
+    "ApprovalRequest",
+    "ApprovalDecision",
+    "ExecutionAuthorization",
+)
+PHASE2B_PROHIBITED_SCOPE = (
+    "ConnectorBinding",
+    "ProjectionBinding",
+    "SyncRun",
+    "SyncConflict",
+    "external_connectors",
+    "deployment",
+    "remote_project_link",
+    "edge_functions",
+    "oauth",
+    "storage",
+    "mcp",
+    "buzz",
+    "grok",
+    "github_mutation",
+)
+FORBIDDEN_INTEGRATION_IDENTIFIERS = (
+    "connectorbinding",
+    "connectorbindings",
+    "projectionbinding",
+    "projectionbindings",
+    "syncrun",
+    "syncruns",
+    "syncconflict",
+    "syncconflicts",
+    "externalconnector",
+    "externalconnectors",
+)
+FORBIDDEN_DYNAMIC_SQL = re.compile(
+    r"\bexecute\b(?!\s+function\b)|\bformat\s*\(|\bchr\s*\(|u&[\"']|\\",
+    re.IGNORECASE | re.MULTILINE,
+)
+SHA256_HEX = re.compile(r"[0-9a-f]{64}")
 UUID_LITERAL = re.compile(
     r"(?<![0-9a-f])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-"
     r"[0-9a-f]{4}-[0-9a-f]{12}(?![0-9a-f])",
@@ -197,7 +257,7 @@ def legacy_seed_fingerprints() -> set[str]:
     return fingerprints
 
 
-def validate_active_path(active_root: pathlib.Path) -> None:
+def validate_active_path(active_root: pathlib.Path) -> list[pathlib.Path]:
     legacy_root = (ROOT / "supabase").resolve()
     resolved_active = active_root.resolve()
     if resolved_active == legacy_root or legacy_root in resolved_active.parents:
@@ -215,10 +275,6 @@ def validate_active_path(active_root: pathlib.Path) -> None:
     if not config_path.is_file() or not migrations_path.is_dir():
         raise AssertionError("NeoKAI active config or migrations directory is missing")
     active_migrations = sorted(migrations_path.rglob("*.sql"))
-    if active_migrations:
-        raise AssertionError(
-            f"Phase 2A active migration path must be empty; found={len(active_migrations)}"
-        )
 
     config_text = config_path.read_text(encoding="utf-8")
     config = tomllib.loads(config_text)
@@ -273,6 +329,242 @@ def validate_active_path(active_root: pathlib.Path) -> None:
             "forbidden legacy material entered the NeoKAI active path: "
             + ", ".join(sorted(set(violations)))
         )
+    return active_migrations
+
+
+def git_output(repository_root: pathlib.Path, *args: str) -> bytes:
+    environment = os.environ.copy()
+    for key in tuple(environment):
+        if key.startswith("GIT_"):
+            environment.pop(key)
+    environment.update(
+        {
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_NO_REPLACE_OBJECTS": "1",
+        }
+    )
+    return subprocess.run(
+        ["git", "-c", "core.hooksPath=/dev/null", "-C", str(repository_root), *args],
+        check=True,
+        env=environment,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    ).stdout
+
+
+def validate_successor_legacy_unchanged(
+    repository_root: pathlib.Path,
+    base_commit: str,
+) -> None:
+    try:
+        git_output(repository_root, "cat-file", "-e", f"{base_commit}^{{commit}}")
+        base_paths = git_output(
+            repository_root,
+            "ls-tree",
+            "-r",
+            "-z",
+            "--name-only",
+            base_commit,
+            "--",
+            "supabase",
+        ).decode().rstrip("\0").split("\0")
+    except subprocess.CalledProcessError as error:
+        raise AssertionError(
+            "successor base commit or legacy tree cannot be verified"
+        ) from error
+    if base_paths == [""]:
+        base_paths = []
+
+    legacy_root = repository_root / "supabase"
+    if not legacy_root.is_dir() or legacy_root.is_symlink():
+        raise AssertionError("successor authorization cannot change root supabase")
+    actual_paths = sorted(
+        path.relative_to(repository_root).as_posix()
+        for path in legacy_root.rglob("*")
+        if path.is_file() or path.is_symlink()
+    )
+    if sorted(base_paths) != actual_paths:
+        raise AssertionError("successor authorization cannot change root supabase")
+    for relative_path in actual_paths:
+        path = repository_root / relative_path
+        if path.is_symlink():
+            raise AssertionError("successor authorization cannot change root supabase")
+        try:
+            base_content = git_output(
+                repository_root,
+                "show",
+                f"{base_commit}:{relative_path}",
+            )
+        except subprocess.CalledProcessError as error:
+            raise AssertionError(
+                "successor base commit or legacy tree cannot be verified"
+            ) from error
+        if path.read_bytes() != base_content:
+            raise AssertionError(
+                "successor authorization cannot change root supabase"
+            )
+
+
+def validate_successor_authorization(
+    active_root: pathlib.Path,
+    active_migrations: list[pathlib.Path],
+    authorization_path: pathlib.Path,
+    expected_migration_path: str,
+    expected_migration_sha256: str,
+    repository_root: pathlib.Path = ROOT,
+    verify_legacy_tree: bool = True,
+) -> dict:
+    if not authorization_path.is_file() or authorization_path.is_symlink():
+        raise AssertionError("Phase 2B successor authorization is missing or unsafe")
+    resolved_authorization = authorization_path.resolve()
+    resolved_repository = repository_root.resolve()
+    if (
+        resolved_authorization == resolved_repository
+        or resolved_repository not in resolved_authorization.parents
+    ):
+        raise AssertionError("successor authorization escaped repository root")
+    authorization_relative = authorization_path.relative_to(repository_root)
+    path_cursor = repository_root
+    for path_part in authorization_relative.parts:
+        path_cursor = path_cursor / path_part
+        if path_cursor.is_symlink():
+            raise AssertionError("successor authorization path contains a symlink")
+
+    authorization = json.loads(
+        authorization_path.read_text(encoding="utf-8")
+    )
+    expected_keys = {
+        "schema_version",
+        "authorization_id",
+        "phase",
+        "base_commit",
+        "successor_of",
+        "migration_root",
+        "authorized_migration_count",
+        "authorized_migrations",
+        "authorized_entities",
+        "prohibited_scope",
+        "remote_project_link_authorized",
+        "deployment_authorized",
+        "termination_condition",
+        "preserves_phase2a_legacy_contract",
+    }
+    if set(authorization) != expected_keys:
+        raise AssertionError("successor authorization fields are invalid")
+    if (
+        type(authorization.get("schema_version")) is not int
+        or authorization["schema_version"] != 1
+        or authorization.get("authorization_id") != PHASE2B_AUTHORIZATION_ID
+        or authorization.get("phase") != "2B-Core"
+        or authorization.get("base_commit") != APPROVED_PHASE2B_BASE_COMMIT
+    ):
+        raise AssertionError("successor authorization identity is invalid")
+    if authorization.get("successor_of") != {
+        "phase": "2A",
+        "contract": "neokai/orchestrator-paths.json",
+        "base_commit": APPROVED_PHASE2B_BASE_COMMIT,
+    }:
+        raise AssertionError("successor relationship is invalid")
+    if authorization.get("migration_root") != ACTIVE_MIGRATION_ROOT:
+        raise AssertionError("successor migration root is invalid")
+    if expected_migration_path != PHASE2B_MIGRATION_PATH:
+        raise AssertionError("successor migration anchor path is invalid")
+    if SHA256_HEX.fullmatch(expected_migration_sha256) is None:
+        raise AssertionError("successor migration anchor SHA-256 is invalid")
+
+    authorized_count = authorization.get("authorized_migration_count")
+    authorized_migrations = authorization.get("authorized_migrations")
+    if (
+        type(authorized_count) is not int
+        or authorized_count != 1
+        or not isinstance(authorized_migrations, list)
+        or len(authorized_migrations) != authorized_count
+        or len(active_migrations) != authorized_count
+    ):
+        raise AssertionError("successor migration count is invalid")
+    if authorization.get("authorized_entities") != list(PHASE2B_ENTITIES):
+        raise AssertionError("successor entity scope is invalid")
+    if authorization.get("prohibited_scope") != list(PHASE2B_PROHIBITED_SCOPE):
+        raise AssertionError("successor prohibited scope is invalid")
+    for key in (
+        "remote_project_link_authorized",
+        "deployment_authorized",
+    ):
+        if type(authorization.get(key)) is not bool or authorization[key] is not False:
+            raise AssertionError(f"successor authorization flag is invalid: {key}")
+    if (
+        type(authorization.get("preserves_phase2a_legacy_contract")) is not bool
+        or authorization["preserves_phase2a_legacy_contract"] is not True
+    ):
+        raise AssertionError("successor legacy preservation flag is invalid")
+    if authorization.get("termination_condition") != (
+        "superseded by an approved Phase 2C authorization"
+    ):
+        raise AssertionError("successor termination condition is invalid")
+
+    expected_paths: list[str] = []
+    for entry in authorized_migrations:
+        if not isinstance(entry, dict) or set(entry) != {"path", "sha256"}:
+            raise AssertionError("successor migration entry is invalid")
+        path_value = entry.get("path")
+        digest_value = entry.get("sha256")
+        if not isinstance(path_value, str) or not isinstance(digest_value, str):
+            raise AssertionError("successor migration entry types are invalid")
+        pure_path = pathlib.PurePosixPath(path_value)
+        if (
+            pure_path.is_absolute()
+            or ".." in pure_path.parts
+            or str(pure_path.parent) != ACTIVE_MIGRATION_ROOT
+            or pure_path.suffix != ".sql"
+        ):
+            raise AssertionError("successor migration path is invalid")
+        if SHA256_HEX.fullmatch(digest_value) is None:
+            raise AssertionError("successor migration SHA-256 is invalid")
+        if (
+            path_value != expected_migration_path
+            or digest_value != expected_migration_sha256
+        ):
+            raise AssertionError("successor migration is not independently anchored")
+        expected_paths.append(path_value)
+    if expected_paths != sorted(set(expected_paths)):
+        raise AssertionError("successor migration paths are not unique and sorted")
+
+    actual_entries: list[tuple[str, pathlib.Path]] = []
+    for migration_path in active_migrations:
+        try:
+            relative_path = migration_path.resolve().relative_to(
+                repository_root.resolve()
+            )
+        except ValueError as error:
+            raise AssertionError(
+                "successor migration escaped repository root"
+            ) from error
+        actual_entries.append((relative_path.as_posix(), migration_path))
+    actual_entries.sort()
+    if [path for path, _ in actual_entries] != expected_paths:
+        raise AssertionError("successor migration paths do not match authorization")
+
+    authorized_by_path = {
+        entry["path"]: entry["sha256"] for entry in authorized_migrations
+    }
+    for path_value, migration_path in actual_entries:
+        if sha256_file(migration_path) != authorized_by_path[path_value]:
+            raise AssertionError("successor migration content hash changed")
+        sql = migration_path.read_text(encoding="utf-8")
+        collapsed_sql = re.sub(r"[^a-z0-9]+", "", sql.lower())
+        if any(
+            identifier in collapsed_sql
+            for identifier in FORBIDDEN_INTEGRATION_IDENTIFIERS
+        ) or FORBIDDEN_DYNAMIC_SQL.search(sql):
+            raise AssertionError("Phase 2B-Integration DDL is forbidden")
+
+    if verify_legacy_tree:
+        validate_successor_legacy_unchanged(
+            repository_root,
+            APPROVED_PHASE2B_BASE_COMMIT,
+        )
+    return authorization
 
 
 def validate_orchestrator_contract(contract_path: pathlib.Path) -> None:
@@ -358,14 +650,64 @@ def main() -> int:
         default=ORCHESTRATOR_PATHS,
     )
     args = parser.parse_args()
+    override_mode = (
+        args.manifest != MANIFEST_PATH
+        or args.worktree_migrations_root != DEFAULT_WORKTREE_MIGRATIONS
+        or args.active_root != DEFAULT_ACTIVE_ROOT
+        or args.skip_orchestrator_contract
+        or args.orchestrator_contract != ORCHESTRATOR_PATHS
+    )
+    if args.active_root != DEFAULT_ACTIVE_ROOT and not args.skip_orchestrator_contract:
+        raise AssertionError(
+            "custom active roots require negative-test isolation"
+        )
+    if args.skip_orchestrator_contract and args.active_root == DEFAULT_ACTIVE_ROOT:
+        raise AssertionError(
+            "the repository active path cannot skip its orchestrator contract"
+        )
 
     manifest = validate_manifest_and_worktree(
         args.manifest,
         args.worktree_migrations_root,
     )
-    validate_active_path(args.active_root)
+    active_migrations = validate_active_path(args.active_root)
+    successor_phase: str | None = None
+    if active_migrations:
+        if args.active_root != DEFAULT_ACTIVE_ROOT:
+            raise AssertionError(
+                "custom active migrations are never successor-authorized"
+            )
+        if PHASE2B_MIGRATION_SHA256 is None:
+            raise AssertionError(
+                "Phase 2B successor migration digest is not anchored"
+            )
+        successor = validate_successor_authorization(
+            args.active_root,
+            active_migrations,
+            SUCCESSOR_AUTHORIZATION,
+            PHASE2B_MIGRATION_PATH,
+            PHASE2B_MIGRATION_SHA256,
+        )
+        successor_phase = successor["phase"]
+    elif SUCCESSOR_AUTHORIZATION.exists() and args.active_root == DEFAULT_ACTIVE_ROOT:
+        raise AssertionError(
+            "successor authorization requires its active migration"
+        )
     if not args.skip_orchestrator_contract:
         validate_orchestrator_contract(args.orchestrator_contract)
+    if override_mode:
+        raise AssertionError(
+            "negative-test overrides cannot produce a successful result"
+        )
+    if successor_phase is not None:
+        print(
+            "Phase 2A legacy isolation PASS: "
+            f"legacy_migrations={manifest['migration_count']} "
+            f"successor_phase={successor_phase} "
+            f"active_migrations={len(active_migrations)} "
+            f"lineage_sha256={manifest['lineage_sha256']}"
+        )
+        return 0
     print(
         "Phase 2A legacy isolation PASS: "
         f"legacy_migrations={manifest['migration_count']} "

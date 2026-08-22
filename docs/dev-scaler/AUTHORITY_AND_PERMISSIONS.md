@@ -3,8 +3,8 @@
 ## 상태
 
 - governance status: `approved`
-- 구현 상태: `not_implemented`
-- 기준 ADR: [0004-single-founder-authority](../adr/0004-single-founder-authority.md)
+- 구현 상태: Phase 2B.1 저장 계약 `implemented_locally_not_deployed`; Inbox/API `not_implemented`
+- 기준 ADR: [0004-single-founder-authority](../adr/0004-single-founder-authority.md), [0005-phase2b-core-selective-baseline](../adr/0005-phase2b-core-selective-baseline.md), [0006-phase2b1-core-contract-closure](../adr/0006-phase2b1-core-contract-closure.md)
 
 ## 기준 identity
 
@@ -26,6 +26,7 @@
 - 같은 외부 identity가 같은 기간 두 Actor에 binding될 수 없다.
 - 인간과 AI identity type을 서로 binding할 수 없다.
 - binding 생성·회전·철회는 검증자, 근거 hash, 유효 기간을 append-only로 남긴다.
+- approved binding은 `verified_by_actor_id`, verification evidence SHA-256과 method가 모두 있어야 한다. `founder` binding은 solo bootstrap에서 근거를 가진 self-verification을 허용하고, 다른 Actor binding은 approved `founder`가 검증한다.
 - 인증 성공은 capability 또는 승인 권한을 자동으로 부여하지 않는다.
 
 ## 권한 계산
@@ -80,6 +81,13 @@ status
 
 결정은 원 요청을 수정하지 않고 별도 append-only event로 남긴다. target version이나 payload hash가 바뀌면 기존 승인은 무효다.
 
+Phase 2B.1 `solo_bootstrap` request snapshot은 approved human set을 정확히
+`founder` Actor ID 하나로, quorum을 1로, 실행 전 독립 검토를 false로 고정하고
+결정적 `authority_snapshot_hash`를 저장한다. routine/guarded의 review timing은
+`none`, critical은 `post_execution`이며 critical만 single-human exception을
+요구한다. ApprovalDecision은 호출자가 제출한 exact active approved binding을
+검증하고 최신 binding으로 대체하지 않는다.
+
 critical 요청은 실행 당시 authority mode, 정책 version, quorum과 독립 검토 유무를 고정한다. 요청에는 `single_human_exception_required=true`를 기록한다. founder의 ApprovalDecision이 `single_human_exception_event_id`를 생성하고, ExecutionAuthorization은 이를 참조·검증하며, 종료 RunReceipt는 같은 ID를 참조해야 한다. `solo_bootstrap` 실행은 `independent_review=false`다. 미래의 사후 검토는 실행 전 독립 승인이 있었던 것으로 변경할 수 없다.
 
 ## Approval Inbox와 CLI
@@ -114,6 +122,9 @@ connector 쓰기는 해당 connector 결정이 `deferred`인 동안 전부 금�
 - AI의 approve/reject/official promotion 거부
 - packet Actor와 호출 Actor 불일치 거부
 - 만료·철회된 binding 거부
+- candidate binding, provenance 없는 binding과 제출 Actor가 다른 binding 거부
+- founder가 아닌 human 및 approved set에 없는 human의 decision 거부
+- approver set, quorum, 독립 검토, review timing 또는 authority snapshot drift 거부
 - 승인 이후 target version 변경 시 거부
 - 같은 외부 identity의 중첩 binding 거부
 - founder credential로 NeoKAI production·학생 데이터 read/query 시도 거부

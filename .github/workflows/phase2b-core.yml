@@ -1,0 +1,102 @@
+name: Phase 2B-Core Baseline
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/phase2b-core.yml"
+      - "docs/adr/0005-phase2b-core-selective-baseline.md"
+      - "neokai/authorizations/phase2b-core.json"
+      - "neokai/supabase/migrations/**"
+      - "scripts/check_phase2a_legacy_isolation.py"
+      - "scripts/check_phase2b_core_contract.py"
+      - "scripts/phase2b_core_schema_fingerprint.sql"
+      - "scripts/test_phase2b_core_*.sh"
+      - "tests/phase2a/**"
+      - "tests/phase2b/**"
+      - "supabase/**"
+  push:
+    paths:
+      - ".github/workflows/phase2b-core.yml"
+      - "docs/adr/0005-phase2b-core-selective-baseline.md"
+      - "neokai/authorizations/phase2b-core.json"
+      - "neokai/supabase/migrations/**"
+      - "scripts/check_phase2a_legacy_isolation.py"
+      - "scripts/check_phase2b_core_contract.py"
+      - "scripts/phase2b_core_schema_fingerprint.sql"
+      - "scripts/test_phase2b_core_*.sh"
+      - "tests/phase2a/**"
+      - "tests/phase2b/**"
+      - "supabase/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phase2b-core-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contract:
+    name: Core and successor contracts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out full lineage
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          show-progress: false
+
+      - name: Run Phase 2A and Phase 2B contracts
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/generate_phase2a_legacy_lineage.py --check
+          python3 scripts/check_phase2a_legacy_isolation.py
+          tests/phase2a/test_legacy_isolation.sh
+          tests/phase2b/test_successor_authorization.py
+          python3 scripts/check_phase2b_core_contract.py
+
+  baseline:
+    name: PostgreSQL ${{ matrix.postgres }} clean baseline
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        postgres:
+          - "16"
+          - "17"
+    steps:
+      - name: Check out full lineage
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          show-progress: false
+
+      - name: Prepare local PostgreSQL image
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -z "${DOCKER_HOST:-}"
+          test -z "${DOCKER_CONTEXT:-}"
+          docker_endpoint="$(
+            docker context inspect \
+              --format '{{.Endpoints.docker.Host}}'
+          )"
+          case "${docker_endpoint}" in
+            unix://*) ;;
+            *) exit 1 ;;
+          esac
+          docker info >/dev/null
+          docker pull "postgres:${{ matrix.postgres }}"
+
+      - name: Replay Core baseline without network
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset DATABASE_URL PGHOST PGHOSTADDR PGSERVICE
+          scripts/test_phase2b_core_container.sh \
+            "${{ matrix.postgres }}"
