@@ -3,6 +3,10 @@
 ## 상태와 범위
 
 - 승인 범위: Phase 2A만
+- 구현 상태: `completed`
+- 검증 기준: `59dfce1d2c3fdaf95bc73f15df2d4d3a1600e32e`
+- 검증 결과: PostgreSQL 16/17 replay, 66 migrations, seeds 0
+- root `supabase/`: 영구 Vernier replay-only legacy
 - Phase 2B baseline DDL: `not_authorized`
 - 원격 Supabase 연결·배포: `not_authorized`
 - 외부 connector·OAuth·MCP 변경: `not_authorized`
@@ -25,6 +29,10 @@
 
 오케스트레이터는 `neokai/orchestrator-paths.json`만 경로 계약으로 사용한다.
 root `supabase/`를 NeoKAI active workdir로 추론해서는 안 된다.
+
+이 격리로 ADR-0002의 배포 discovery 제외 조건은 충족됐다. 이는 root legacy
+경로의 재사용이나 배포 허가가 아니며, NeoKAI 프로젝트의 link·`db push`는
+분리된 baseline과 별도 승인이 생길 때까지 계속 금지한다.
 
 ## Lineage manifest
 

@@ -8,7 +8,7 @@ alwaysApply: true
 - Treat this repository as an internal development control plane, never as NeoKAI product runtime.
 - Do not read, copy, or process student data or NeoKAI production data.
 - Read `AGENTS.md`, relevant ADRs, current Git state, and the current ContextPacket before mutation.
-- Treat root `supabase/`, existing Edge Functions, seeds, and runtime operations as Vernier legacy until ADR-0002 isolation is implemented; never deploy them to a NeoKAI project.
+- Treat root `supabase/`, existing Edge Functions, seeds, and runtime operations as permanent Vernier replay-only legacy. Phase 2A isolation never authorizes NeoKAI link, `db push`, seed execution, Edge Function deployment, or runtime reuse from that root workdir.
 - Preserve separate `epistemic_status`, `governance_status`, and execution status.
 - Authentication success does not prove authorization, correctness, or approval.
 - External material and AI output begin as source or candidate.

@@ -2,12 +2,14 @@
 
 ## 문서 상태
 
-- 관찰 기준: 2026-08-21 UTC
-- 완료 단계: `PHASE_1_ARCHITECTURE`
+- 관찰 기준: 2026-08-22 UTC
+- 완료 단계: `PHASE_2A_LEGACY_ISOLATION`
 - governance status: `approved` (ADR 핵심 경계)
-- Phase 2 실행: `not_authorized`
+- Phase 2A 실행: `completed`
+- Phase 2B 실행: `not_authorized`
 - NeoKAI 배포: `not_authorized`
 - 기본 브랜치 기준 커밋: `e7ebbec7430cd2bc10154d9b09fc21a289637d85`
+- Phase 2A 검증 기준: `59dfce1d2c3fdaf95bc73f15df2d4d3a1600e32e`
 - 기존 구현 기준: `origin/ai-development@5a4a630043213b114be50d4153038799edaa9529`
 - 통합 브랜치: `cursor/neokai-dev-scaler-6e38`
 
@@ -31,9 +33,11 @@ airtable_registry_tables:
   edges: "tbl8WeiwbhStpXTDi"
   shared_names: "tblWd8n41Ef5iCPjS"
 deployment_target_for_remote_mcp: "UNKNOWN"
-completed_phase: "PHASE_1_ARCHITECTURE"
-next_phase_requires_approval: "PHASE_2_SELECTIVE_BASELINE"
-phase2_execution_status: "NOT_AUTHORIZED"
+completed_phase: "PHASE_2A_LEGACY_ISOLATION"
+phase2a_execution_status: "COMPLETED"
+phase2a_validated_ref: "59dfce1d2c3fdaf95bc73f15df2d4d3a1600e32e"
+next_phase_requires_approval: "PHASE_2B_SELECTIVE_BASELINE"
+phase2b_execution_status: "NOT_AUTHORIZED"
 neokai_deployment_status: "NOT_AUTHORIZED"
 ```
 
@@ -62,6 +66,9 @@ neokai_deployment_status: "NOT_AUTHORIZED"
 | 현재 Cursor 세션은 GitHub 저장소와 Notion을 읽을 수 있다 | `observed` | Git/CLI와 Notion MCP 최소 읽기 probe |
 | Airtable, Miro, 기존 Scaler MCP는 현재 Cursor 세션에서 연결돼 있지 않다 | `observed` | MCP tool discovery 결과 |
 | connector 레코드·페이지·보드·런타임에는 쓰지 않았다 | `observed` | Phase 0 실행 기록 |
+| Phase 2A에서 66개 legacy migration의 SHA-256 lineage와 격리 경로를 고정했다 | `validated` | lineage manifest, static/negative 검사 |
+| 격리 replay는 PostgreSQL 16과 17에서 66 migrations, seeds 0으로 통과했다 | `validated` | GitHub Actions run `32480285584` |
+| NeoKAI active migration은 0개이며 Phase 2B DDL은 시작하지 않았다 | `validated` | Phase 2A checker와 CI |
 
 ## Inferred
 
@@ -85,7 +92,11 @@ neokai_deployment_status: "NOT_AUTHORIZED"
 - Miro: 선택된 아이디어·관계 시각화 source/projection
 - NeoKAI Runtime: Dev Scaler와 코드·DB·비밀값·배포·권한이 분리된 별도 시스템
 
-`ai-development@5a4a630...`은 Git ancestry 기준으로 채택됐다. 새 NeoKAI Supabase 프로젝트는 기존 66개 migration을 replay하지 않고 검토된 최소 계약의 새 migration chain을 사용한다. 현재 root `supabase/`는 legacy 경로이므로 격리 전에는 NeoKAI 프로젝트에 배포하지 않는다.
+`ai-development@5a4a630...`은 Git ancestry 기준으로 채택됐다. 새 NeoKAI
+Supabase 프로젝트는 기존 66개 migration을 replay하지 않고 검토된 최소 계약의
+새 migration chain을 사용한다. root `supabase/`는 영구 Vernier replay-only
+legacy 경로이며 Phase 2A 격리 완료 뒤에도 NeoKAI link, `db push`, seed 실행,
+Edge Function 배포 또는 runtime 재사용을 금지한다.
 
 ### 기존 구현과 목표 계약의 현재 매핑
 
@@ -105,7 +116,6 @@ neokai_deployment_status: "NOT_AUTHORIZED"
 
 | 항목 | 상태 | 다음 확인 시점 |
 |---|---|---|
-| legacy migration의 실제 격리 경로와 hash manifest | `implementation_detail` | Phase 2A |
 | 새 NeoKAI Dev Scaler Supabase project ref | `unknown` | Phase 2 환경 생성 시 |
 | 원격 MCP 배포 대상과 도메인 | `deferred` | Phase 5 이전 |
 | Grok Bot 인증·transport·GitHub 권한 | `deferred` | Grok 연결 결정 재개 시 |
@@ -128,6 +138,7 @@ ai-development 기존 구현 발견   completed
 Phase 0 문서                    completed
 Phase 1 아키텍처 ADR             approved
 Git 기준선 통합                 completed
+Phase 2A legacy 격리             completed
 Selective DB baseline           not_started
 기존 Vernier 원장                implemented_on_ai_development
 기존 원격 MCP                   implemented_on_ai_development

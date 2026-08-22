@@ -3,7 +3,7 @@
 ## 상태
 
 - 핵심 경계: `approved`
-- 구현 상태: `not_implemented`
+- 구현 상태: Phase 2A legacy 격리 `implemented`; runtime baseline `not_implemented`
 - 외부 connector와 원격 MCP 배포: `deferred`
 - 기준 ADR: [0001](../adr/0001-dev-scaler-boundary.md), [0002](../adr/0002-implementation-baseline.md)
 
@@ -89,12 +89,14 @@ sequenceDiagram
 
 ## migration 경계
 
-현재 root `supabase/`는 Vernier legacy 구현이다. 새 NeoKAI 프로젝트에 연결하거나 실행하지 않는다. Phase 2에서:
+현재 root `supabase/`는 Vernier legacy 구현이다. 새 NeoKAI 프로젝트에 연결하거나 실행하지 않는다. Phase 2A에서:
 
-1. legacy migration hash manifest를 만든다.
-2. legacy 경로를 NeoKAI 배포 discovery에서 격리한다.
-3. 깨끗한 NeoKAI baseline을 새로 작성한다.
-4. legacy replay와 NeoKAI bootstrap을 별도 CI lane에서 검증한다.
+1. legacy migration hash manifest를 만들었다.
+2. legacy 경로를 NeoKAI 배포 discovery에서 격리했다.
+3. PostgreSQL 16/17에서 legacy 66개를 seeds 없이 재생했다.
+
+깨끗한 NeoKAI baseline 작성과 NeoKAI bootstrap CI는 별도 승인되는 Phase 2B
+범위이며 이 단계에서는 시작하지 않았다.
 
 ## 장애 원칙
 

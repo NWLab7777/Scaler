@@ -6,7 +6,8 @@ NeoKAI Dev Scaler는 한 명의 창업자와 AI agent 팀이 개발 맥락, 출�
 
 - Phase 0 discovery: 완료
 - Phase 1 architecture/ADR: `architecture_approved`
-- Phase 2 실행: `not_authorized`
+- Phase 2A legacy 격리: `completed`
+- Phase 2B selective baseline: `not_authorized`
 - NeoKAI 배포: `not_authorized`
 - NeoKAI runtime/schema: 미구현
 - 외부 Airtable·Notion·Miro connector 및 Grok 원격 MCP: 연기
@@ -37,14 +38,14 @@ NeoKAI Dev Scaler는 한 명의 창업자와 AI agent 팀이 개발 맥락, 출�
 - [결정 목록](docs/dev-scaler/OPEN_DECISIONS.md)
 - [ADR 목록](docs/adr/)
 
-## Phase 2 시작 승인 gate
+## Phase 2 다음 승인 gate
 
-현재 Phase 2 실행은 승인되지 않았습니다. 시작하려면 다음을 별도로 승인해야 합니다.
+Phase 2A legacy 격리와 lineage manifest는 완료됐습니다. 다음 단계는 서로
+독립적으로 승인해야 합니다.
 
-1. Phase 2A legacy 격리와 lineage manifest 작업 범위
-2. Phase 2B selective baseline 구현 범위
-3. 새 Supabase 프로젝트 생성·연결 시점
-4. 외부 connector와 remote MCP를 계속 제외한다는 경계
+1. Phase 2B selective baseline 구현 범위
+2. 새 Supabase 프로젝트 생성·연결 시점
+3. 외부 connector와 remote MCP를 계속 제외한다는 경계
 
 ## NeoKAI 배포 승인 gate
 

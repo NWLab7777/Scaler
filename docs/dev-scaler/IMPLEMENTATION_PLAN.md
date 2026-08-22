@@ -4,10 +4,11 @@
 
 - Phase 0 discovery: `completed`
 - Phase 1 architecture decisions: `architecture_approved`
-- Phase 2 실행: `not_authorized`
+- Phase 2A legacy isolation: `completed`
+- Phase 2B selective baseline: `not_authorized`
 - NeoKAI 배포: `not_authorized`
 - runtime 구현: `not_started`
-- 다음 gate: Phase 2 selective baseline 구현에 대한 별도 인간 승인
+- 다음 gate: Phase 2B selective baseline 구현에 대한 별도 인간 승인
 - Git 기준: `origin/ai-development@5a4a630043213b114be50d4153038799edaa9529`
 - 통합 브랜치: `cursor/neokai-dev-scaler-6e38`
 
@@ -74,7 +75,10 @@ GitHub 작업 1개
 
 ## Phase 2A — Legacy 격리와 lineage manifest
 
-runtime DDL 전에 수행한다.
+상태: `completed`
+
+runtime DDL 전에 수행했으며, 검증 기준은
+`59dfce1d2c3fdaf95bc73f15df2d4d3a1600e32e`이다.
 
 1. 66개 legacy migration의 경로, 순서와 SHA-256 manifest를 생성한다.
 2. `ai-development@5a4a630...`의 source tree hash를 기록한다.
@@ -85,9 +89,12 @@ runtime DDL 전에 수행한다.
 
 완료 조건:
 
-- 새 Supabase CLI 경로에서 legacy migration 수가 0이다.
-- legacy hash manifest가 pinned ref와 일치한다.
-- 기존 acceptance는 historical lane으로만 실행된다.
+- 새 Supabase CLI 경로에서 legacy migration 수가 0이다. `validated`
+- legacy hash manifest가 pinned ref와 일치한다. `validated`
+- 기존 acceptance는 historical lane으로만 실행된다. `validated`
+- PostgreSQL 16/17 격리 replay에서 66 migrations, seeds 0이다. `validated`
+
+Phase 2A 완료는 Phase 2B, 원격 Supabase 연결 또는 배포를 승인하지 않는다.
 
 ## Phase 2B — 깨끗한 NeoKAI baseline
 
