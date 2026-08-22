@@ -37,7 +37,7 @@ unset \
   PGOPTIONS \
   PGCTLTIMEOUT
 
-for command_name in initdb pg_ctl createdb psql id mktemp mkdir rm tr; do
+for command_name in initdb pg_ctl createdb psql id mktemp mkdir rm tail tr; do
   if ! command -v "${command_name}" >/dev/null 2>&1; then
     echo "Phase 2B-Core replay NOT_VERIFIED: required tool unavailable." >&2
     exit 2
@@ -84,6 +84,13 @@ socket_dir=""
 server_log=""
 sql_log=""
 server_may_be_running=0
+
+report_sql_failure() {
+  if [[ -n "${sql_log}" && -s "${sql_log}" ]]; then
+    echo "Phase 2B-Core replay diagnostic from isolated PostgreSQL:" >&2
+    tail -n 20 "${sql_log}" >&2
+  fi
+}
 
 cleanup() {
   local cleanup_failed=0
@@ -217,6 +224,7 @@ if ! psql \
   -v ON_ERROR_STOP=1 \
   -f "${active_migrations[0]}" \
   >"${sql_log}" 2>&1; then
+  report_sql_failure
   echo "Phase 2B-Core replay FAIL: active migration failed." >&2
   exit 1
 fi
@@ -260,7 +268,7 @@ if ! fingerprint_two="$(
 fi
 if [[ "${fingerprint_one}" != "${fingerprint_two}" ]] \
   || [[ "${fingerprint_one}" != "${expected_fingerprint}" ]]; then
-  echo "Phase 2B-Core replay FAIL: schema fingerprint drift." >&2
+  echo "Phase 2B-Core replay FAIL: schema fingerprint drift: expected=${expected_fingerprint} actual=${fingerprint_one} repeat=${fingerprint_two}." >&2
   exit 1
 fi
 
@@ -271,6 +279,7 @@ if ! psql \
   -v ON_ERROR_STOP=1 \
   -f "${repo_root}/tests/phase2b/core_acceptance.sql" \
   >"${sql_log}" 2>&1; then
+  report_sql_failure
   echo "Phase 2B-Core replay FAIL: acceptance contract failed." >&2
   exit 1
 fi
